@@ -1,0 +1,122 @@
+/* ── Google Fonts (must precede all other rules) ───────────────────────────── */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap');
+
+@import "tailwindcss";
+
+/* ── Design Tokens ─────────────────────────────────────────────────────────── */
+:root {
+  /* Backgrounds */
+  --bg-base: #05050f;
+  --bg-surface: #0c0c1d;
+  --bg-elevated: #12122a;
+  --bg-glass: rgba(12, 12, 29, 0.7);
+
+  /* Borders */
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-muted: rgba(255, 255, 255, 0.12);
+
+  /* Brand */
+  --primary: #7c3aed;
+  --primary-light: #a78bfa;
+  --primary-glow: rgba(124, 58, 237, 0.35);
+
+  /* Phase colours */
+  --phase-problem: #f59e0b;
+  --phase-problem-glow: rgba(245, 158, 11, 0.25);
+  --phase-solution: #06b6d4;
+  --phase-solution-glow: rgba(6, 182, 212, 0.25);
+  --phase-development: #10b981;
+  --phase-development-glow: rgba(16, 185, 129, 0.25);
+
+  /* Text */
+  --text-primary: #f0f0ff;
+  --text-secondary: rgba(240, 240, 255, 0.65);
+  --text-muted: rgba(240, 240, 255, 0.35);
+
+  /* Fonts */
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-display: 'Outfit', system-ui, sans-serif;
+}
+
+@theme inline {
+  --color-background: var(--bg-base);
+  --color-foreground: var(--text-primary);
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
+}
+
+/* ── Base ───────────────────────────────────────────────────────────────────── */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  height: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  min-height: 100%;
+  background-color: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ── Reusable Utility Classes ───────────────────────────────────────────────── */
+
+/* Glass card */
+.glass {
+  background: var(--bg-glass);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border-subtle);
+}
+
+/* Phase accent borders */
+.phase-border-problem  { border-color: var(--phase-problem); }
+.phase-border-solution { border-color: var(--phase-solution); }
+.phase-border-dev      { border-color: var(--phase-development); }
+
+/* Glow shadows */
+.glow-primary  { box-shadow: 0 0 40px var(--primary-glow); }
+.glow-problem  { box-shadow: 0 0 40px var(--phase-problem-glow); }
+.glow-solution { box-shadow: 0 0 40px var(--phase-solution-glow); }
+.glow-dev      { box-shadow: 0 0 40px var(--phase-development-glow); }
+
+/* ── Animated cosmic background ─────────────────────────────────────────────── */
+@keyframes mesh-drift {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33%       { transform: translate(-3%, 2%) scale(1.05); }
+  66%       { transform: translate(2%, -3%) scale(0.98); }
+}
+
+@keyframes pulse-glow {
+  0%, 100% { opacity: 0.4; }
+  50%       { opacity: 0.8; }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50%       { transform: translateY(-10px); }
+}
+
+@keyframes slide-up-fade {
+  from { opacity: 0; transform: translateY(24px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.animate-slide-up { animation: slide-up-fade 0.6s ease-out forwards; }
+.animate-fade-in  { animation: fade-in 0.5s ease-out forwards; }
+.animate-float    { animation: float 4s ease-in-out infinite; }
+
+/* ── Scrollbar ──────────────────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-muted); border-radius: 3px; }

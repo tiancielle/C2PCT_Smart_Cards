@@ -1,0 +1,2 @@
+# PEP 561 — marks this package as providing inline type information.
+# Required for mypy and pyright to trust our type annotations.

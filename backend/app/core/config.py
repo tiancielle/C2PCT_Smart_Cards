@@ -1,0 +1,43 @@
+"""
+Application configuration using Pydantic BaseSettings.
+All secrets and environment-specific values are read from environment variables.
+Never hardcode secrets here.
+
+Typing: Python 3.11+ built-in generics (list[str] instead of List[str]).
+"""
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Central configuration for the C2PCT backend."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        # Silently ignore extra env vars injected by Docker Compose
+        # (e.g. POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB).
+        extra="ignore",
+    )
+
+    # ── Application ───────────────────────────────────────────────────────────
+    APP_ENV: str = "development"
+    APP_NAME: str = "C2PCT Smart Cards API"
+
+    # ── Database ──────────────────────────────────────────────────────────────
+    DATABASE_URL: str = "postgresql://c2pct_user:c2pct_password@localhost:5432/c2pct_db"
+
+    # ── Redis ─────────────────────────────────────────────────────────────────
+    REDIS_URL: str = "redis://localhost:6379/0"
+
+    # ── CORS ──────────────────────────────────────────────────────────────────
+    # Comma-separated list of allowed origins.
+    ALLOWED_ORIGINS_STR: str = "http://localhost:3000,http://localhost:3001,http://localhost:3002"
+
+    @property
+    def ALLOWED_ORIGINS(self) -> list[str]:
+        return [origin.strip() for origin in self.ALLOWED_ORIGINS_STR.split(",")]
+
+
+settings = Settings()
