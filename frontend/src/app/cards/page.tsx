@@ -142,10 +142,12 @@ export default function CardsPage() {
     currentPhase,
     cards,
     currentRating,
+    currentAnswer,
     userInteractions,
     isCompleted,
     setCards,
     setCurrentRating,
+    setCurrentAnswer,
     goToNextCard,
     goToNextPhase,
     getCurrentCard,
@@ -352,6 +354,36 @@ export default function CardsPage() {
               </div>
             </motion.article>
           </AnimatePresence>
+
+          {/* ── Answer Input ── */}
+          <motion.div 
+            className="w-full mb-8 px-1"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.15 }}
+          >
+            <textarea
+              id="answer-input"
+              value={currentAnswer}
+              onChange={(e) => setCurrentAnswer(e.target.value)}
+              placeholder="Write your thoughts here... (Optional)"
+              className="w-full min-h-[120px] p-4 sm:p-5 rounded-3xl text-sm sm:text-base resize-y transition-all focus:outline-none placeholder:text-neutral-500/70"
+              style={{
+                background: 'var(--bg-elevated)',
+                border: `1px solid var(--border-subtle)`,
+                color: 'var(--text-primary)',
+                boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.1)',
+              }}
+              onFocus={(e) => {
+                e.target.style.borderColor = cfg.color
+                e.target.style.boxShadow = `0 0 15px ${cfg.glow}, inset 0 2px 4px rgba(0,0,0,0.1)`
+              }}
+              onBlur={(e) => {
+                e.target.style.borderColor = 'var(--border-subtle)'
+                e.target.style.boxShadow = 'inset 0 2px 4px rgba(0,0,0,0.1)'
+              }}
+            />
+          </motion.div>
 
           {/* ── Rating ── */}
           <div className="flex items-center justify-center gap-4 mb-8">
