@@ -236,6 +236,8 @@ export default function CardsPage() {
   const totalInPhase = phaseCards.length
   const seenInPhase = (cards ? (useSessionStore.getState().phaseCardIndices[currentPhase]) : 0) + 1
 
+  const isInputValid = currentRating !== 'none' && currentAnswer.trim() !== ''
+
   if (!sessionId || isCompleted) return null
 
   if (loadingCards) {
@@ -410,32 +412,35 @@ export default function CardsPage() {
           <div className="flex flex-col sm:flex-row gap-3">
             <motion.button
               id="btn-new-card"
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.97 }}
+              whileHover={{ scale: isInputValid ? 1.02 : 1 }}
+              whileTap={{ scale: isInputValid ? 0.97 : 1 }}
               onClick={handleNewCard}
-              className="flex-1 py-4 px-6 rounded-2xl font-semibold text-sm transition-all"
+              disabled={!isInputValid}
+              className="flex-1 py-4 px-6 rounded-2xl font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               style={{
                 background: 'var(--bg-elevated)',
                 border: '1px solid var(--border-muted)',
                 color: 'var(--text-secondary)',
                 fontFamily: 'var(--font-display)',
               }}
+              title={!isInputValid ? "Please provide an answer and a rating first" : ""}
             >
               🔀 Give New Card
             </motion.button>
 
             <motion.button
               id="btn-next-step"
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.97 }}
+              whileHover={{ scale: (isInputValid && !submitting) ? 1.02 : 1 }}
+              whileTap={{ scale: (isInputValid && !submitting) ? 0.97 : 1 }}
               onClick={handleNextStep}
-              disabled={submitting}
-              className="flex-1 py-4 px-6 rounded-2xl font-semibold text-sm text-white transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+              disabled={!isInputValid || submitting}
+              className="flex-1 py-4 px-6 rounded-2xl font-semibold text-sm text-white transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               style={{
                 background: `linear-gradient(135deg, ${cfg.color}dd, ${cfg.color})`,
                 boxShadow: `0 4px 24px ${cfg.glow}, 0 0 40px ${cfg.glow}`,
                 fontFamily: 'var(--font-display)',
               }}
+              title={!isInputValid ? "Please provide an answer and a rating first" : ""}
             >
               {submitting ? (
                 <span className="flex items-center justify-center gap-2">

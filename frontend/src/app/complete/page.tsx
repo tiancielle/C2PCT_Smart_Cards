@@ -16,7 +16,7 @@ const item: Variants = {
 
 export default function CompletePage() {
   const router = useRouter()
-  const { userInteractions, sessionId, isCompleted, reset } = useSessionStore()
+  const { userInteractions, sessionId, isCompleted, reset, cards } = useSessionStore()
 
   // Guard: if navigated here directly without a completed session, redirect home
   useEffect(() => {
@@ -120,6 +120,51 @@ export default function CompletePage() {
                 </div>
               </div>
             ))}
+          </motion.div>
+        )}
+
+        {/* Q&A Review List */}
+        {totalCards > 0 && (
+          <motion.div variants={item} className="mb-10 text-left">
+            <h2 className="text-2xl font-bold mb-4" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
+              Your Session Review
+            </h2>
+            <div className="flex flex-col gap-4">
+              {userInteractions.map((interaction, idx) => {
+                const phaseCards = cards?.[interaction.phase] ?? []
+                const card = phaseCards.find(c => c.id === interaction.card_id)
+                const questionText = card?.question_text ?? 'Question text not found'
+                
+                return (
+                  <div 
+                    key={`${interaction.card_id}-${idx}`}
+                    className="p-5 rounded-2xl"
+                    style={{
+                      background: 'var(--bg-elevated)',
+                      border: '1px solid var(--border-subtle)'
+                    }}
+                  >
+                    <div className="flex justify-between items-start gap-4 mb-3">
+                      <p className="font-semibold text-base leading-snug" style={{ color: 'var(--text-primary)' }}>
+                        {questionText}
+                      </p>
+                      <div 
+                        className="flex-shrink-0 text-lg px-2 py-1 rounded-lg"
+                        style={{ background: 'var(--bg-base)', border: '1px solid var(--border-subtle)' }}
+                        title={interaction.rating === 'like' ? 'Marked Useful' : 'Marked Not Useful'}
+                      >
+                        {interaction.rating === 'like' ? '👍' : '👎'}
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-xl" style={{ background: 'var(--bg-base)', border: '1px solid var(--border-subtle)' }}>
+                      <p className="text-sm whitespace-pre-wrap" style={{ color: 'var(--text-secondary)' }}>
+                        {interaction.user_answer || <span className="italic opacity-50">(No answer provided)</span>}
+                      </p>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
           </motion.div>
         )}
 
