@@ -1,0 +1,150 @@
+'use client'
+
+import { create } from 'zustand'
+
+export interface ChatMessage {
+  id: string
+  sender_id: string
+  content: string
+  timestamp: string
+}
+
+interface GroupState {
+  // Connection
+  socket: WebSocket | null
+  isConnected: boolean
+  groupId: string | null
+  clientId: string | null
+  
+  // State
+  participants: string[]
+  chatMessages: ChatMessage[]
+  sharedAnswer: string
+  
+  // Actions
+  connect: (workshopId: string, token: string) => void
+  disconnect: () => void
+  sendMessage: (action: string, payload?: any) => void
+  
+  // Handlers for incoming messages
+  _handleMessage: (msg: any) => void
+  
+  // Updaters (for local UI binding)
+  setSharedAnswer: (answer: string) => void
+}
+
+export const useGroupStore = create<GroupState>((set, get) => ({
+  socket: null,
+  isConnected: false,
+  groupId: null,
+  clientId: null,
+  
+  participants: [],
+  chatMessages: [],
+  sharedAnswer: '',
+  
+  connect: (workshopId: string, token: string) => {
+    // Prevent multiple connections
+    if (get().socket) {
+      get().socket?.close()
+    }
+
+    const wsUrl = process.env.NEXT_PUBLIC_API_URL 
+      ? process.env.NEXT_PUBLIC_API_URL.replace('http', 'ws')
+      : 'ws://localhost:8000'
+      
+    const ws = new WebSocket(`${wsUrl}/api/ws/workshops/${workshopId}?token=${encodeURIComponent(token)}`)
+    
+    ws.onopen = () => {
+      // Decode JWT to get clientId for UI matching
+      let clientId = 'unknown'
+      try {
+        const payload = JSON.parse(atob(token.split('.')[1]))
+        clientId = payload.sub
+      } catch (e) {}
+      
+      set({ socket: ws, isConnected: true, groupId: workshopId, clientId })
+    }
+    
+    ws.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data)
+        get()._handleMessage(data)
+      } catch (err) {
+        console.error("Failed to parse WS message", err)
+      }
+    }
+    
+    ws.onclose = () => {
+      set({ socket: null, isConnected: false })
+    }
+  },
+  
+  disconnect: () => {
+    const { socket } = get()
+    if (socket) {
+      socket.close()
+    }
+    set({ socket: null, isConnected: false, groupId: null, participants: [], chatMessages: [], sharedAnswer: '' })
+  },
+  
+  sendMessage: (action: string, payload: any = {}) => {
+    const { socket, isConnected } = get()
+    if (socket && isConnected) {
+      socket.send(JSON.stringify({ action, ...payload }))
+    }
+  },
+  
+  setSharedAnswer: (answer: string) => {
+    set({ sharedAnswer: answer })
+    // Broadcast the change (debounced slightly to avoid spam, or just sent raw)
+    // To keep it simple, we send the raw keystrokes over WS.
+    get().sendMessage('update_answer', { answer })
+  },
+  
+  _handleMessage: (msg: any) => {
+    const { participants, chatMessages, clientId } = get()
+    
+    // Don't process our own broadcasted answer updates to prevent cursor jumping
+    if (msg.action === 'update_answer' && msg.sender_id === clientId) {
+      return
+    }
+
+    switch (msg.action) {
+      case 'user_joined':
+        if (!participants.includes(msg.client_id)) {
+          set({ participants: [...participants, msg.client_id] })
+        }
+        break
+        
+      case 'user_left':
+        set({ participants: participants.filter(id => id !== msg.client_id) })
+        break
+        
+      case 'chat':
+        set({ 
+          chatMessages: [...chatMessages, {
+            id: Math.random().toString(36).substring(7),
+            sender_id: msg.sender_id,
+            content: msg.content,
+            timestamp: new Date().toISOString()
+          }] 
+        })
+        break
+        
+      case 'update_answer':
+        set({ sharedAnswer: msg.answer })
+        break
+        
+      case 'draw_card':
+        // We can hook this into useSessionStore or trigger a global event
+        // For simplicity, we just dispatch a custom event that the group page listens to
+        window.dispatchEvent(new CustomEvent('group_draw_card', { detail: msg }))
+        break
+        
+      case 'next_phase':
+        window.dispatchEvent(new CustomEvent('group_next_phase', { detail: msg }))
+        break
+    }
+  }
+}))

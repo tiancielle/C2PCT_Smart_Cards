@@ -1,19 +1,31 @@
 """
-C2PCT Smart Cards - FastAPI Application Entry Point
+C2PCT Smart Cards - FastAPI Application Entry Point — Phase 2
 """
 
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
+from app.core.redis import redis_manager
 from app.api.router import router
+from app.api.auth_router import router as auth_router
 import app.db.models  # noqa: F401 — registers ORM models with Base.metadata
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup
+    await redis_manager.connect()
+    yield
+    # Shutdown
+    await redis_manager.disconnect()
 
 app = FastAPI(
     title="C2PCT Smart Cards API",
-    description="Backend API for the C2PCT Card Deck - Phase 1 Beta (Data Collection)",
-    version="0.1.0",
+    description="Backend API for the C2PCT Card Deck — Phase 2 (Multi-user, Auth, Group Mode)",
+    version="0.2.0",
     docs_url="/docs",
     redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
 # CORS - origins configured via environment variable (no wildcards in production)
@@ -21,16 +33,22 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.ALLOWED_ORIGINS,
     allow_credentials=True,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
 
 # ─── Routers ──────────────────────────────────────────────────────────────────
-app.include_router(router)
-
+app.include_router(router)        # /api/* (cards, sessions)
+app.include_router(auth_router)   # /auth/register, /auth/login, /auth/me
+from app.api.ws_router import router as ws_router
+app.include_router(ws_router, prefix="/api") # /api/ws/*
+from app.api.admin_router import router as admin_router
+app.include_router(admin_router)
+from app.api.workshop_router import router as workshop_router
+app.include_router(workshop_router, prefix="/api")
 
 @app.get("/health", tags=["Health"])
 async def health_check() -> dict[str, str]:
     """Health check endpoint for container orchestration."""
-    return {"status": "ok", "service": "c2pct-backend"}
+    return {"status": "ok", "service": "c2pct-backend", "version": "0.2.0"}

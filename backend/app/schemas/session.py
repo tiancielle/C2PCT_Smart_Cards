@@ -10,6 +10,7 @@ Typing convention: Python 3.11+ built-in union syntax (X | None).
 import enum
 import uuid
 from datetime import datetime
+from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -30,6 +31,12 @@ class ActionTakenEnum(str, enum.Enum):
     COMPLETED = "completed"      # Final card — session finished
 
 
+class CardActionEnum(str, enum.Enum):
+    """Whether the card was actively drawn or skipped."""
+    DRAWN = "drawn"
+    SKIPPED = "skipped"
+
+
 class CardPhaseEnum(str, enum.Enum):
     """Must mirror CardPhase in models.py."""
     PROBLEM_FOCUSED = "problem_focused"
@@ -48,6 +55,10 @@ class CardInteraction(BaseModel):
 
     card_id: uuid.UUID = Field(..., description="UUID of the card that was shown.")
     phase: CardPhaseEnum = Field(..., description="The C2PCT phase this card belongs to.")
+    action: CardActionEnum = Field(
+        default=CardActionEnum.DRAWN,
+        description="Whether the card was actively drawn or skipped.",
+    )
     rating: RatingEnum = Field(
         default=RatingEnum.NONE,
         description="User's like/dislike rating, or 'none' if not rated.",
@@ -65,7 +76,15 @@ class CardInteraction(BaseModel):
     )
     user_answer: str | None = Field(
         default=None,
-        description="The user's free-text response to the card question. None if left blank.",
+        description="The user's free-text response to the card question.",
+    )
+    user_questions: str | None = Field(
+        default=None,
+        description="Questions the user formulated while exploring this card.",
+    )
+    ai_synthesis: str | None = Field(
+        default=None,
+        description="AI coaching response stored alongside the interaction.",
     )
 
     @field_validator("time_spent_seconds")
@@ -76,7 +95,26 @@ class CardInteraction(BaseModel):
         return v
 
 
+# ─── Phase Evaluation (submitted at end of each phase) ─────────────────────────
+
+class PhaseEvaluation(BaseModel):
+    """Difficulty rating submitted at the end of each C2PCT phase."""
+    phase: CardPhaseEnum
+    perceived_difficulty: float = Field(
+        ..., ge=0, le=10,
+        description="Perceived difficulty for this phase (0=very easy, 10=very hard)."
+    )
+
+
 # ─── Request / Response schemas ───────────────────────────────────────────────
+
+class SessionCreateRequest(BaseModel):
+    """Optional request body for POST /api/sessions — captures pre-session confidence."""
+    pre_confidence: float | None = Field(
+        default=None, ge=0, le=10,
+        description="Self-reported confidence BEFORE starting (0–10).",
+    )
+
 
 class SessionCreateResponse(BaseModel):
     """Returned by POST /api/sessions — gives the frontend an anonymous session_id."""
@@ -93,6 +131,23 @@ class CompleteSessionRequest(BaseModel):
         min_length=1,
         description="Ordered list of all card interactions from this session.",
     )
+    phase_evaluations: list[PhaseEvaluation] = Field(
+        default_factory=list,
+        description="Difficulty ratings submitted at the end of each phase.",
+    )
+    # Post-session evaluation
+    post_confidence: float | None = Field(
+        default=None, ge=0, le=10,
+        description="Self-reported confidence AFTER session (0–10).",
+    )
+    post_satisfaction: float | None = Field(
+        default=None, ge=0, le=10,
+        description="Self-reported satisfaction AFTER session (0–10).",
+    )
+    post_cognitive_load: float | None = Field(
+        default=None, ge=0, le=10,
+        description="Self-reported cognitive load AFTER session (0–10).",
+    )
 
 
 class CompleteSessionResponse(BaseModel):
@@ -103,6 +158,28 @@ class CompleteSessionResponse(BaseModel):
     interaction_count: int = Field(
         ..., description="Number of interactions stored in the JSONB column."
     )
+
+
+class SessionResultsResponse(BaseModel):
+    """Rich results for the /complete page — full session summary."""
+    session_id: uuid.UUID
+    mode: str
+    created_at: datetime
+    completed_at: datetime | None
+    duration_minutes: float | None
+    # Card stats
+    total_cards: int
+    cards_drawn: int
+    cards_skipped: int
+    liked_count: int
+    # Evaluations
+    pre_confidence: float | None
+    post_confidence: float | None
+    post_satisfaction: float | None
+    post_cognitive_load: float | None
+    phase_evaluations: list[PhaseEvaluation]
+    # Interactions (for display)
+    interactions: list[CardInteraction]
 
 
 # ─── Card response schemas ─────────────────────────────────────────────────────
@@ -124,3 +201,18 @@ class CardsGroupedByPhase(BaseModel):
     problem_focused: list[CardOut] = Field(default_factory=list)
     solution_focused: list[CardOut] = Field(default_factory=list)
     continuous_development: list[CardOut] = Field(default_factory=list)
+
+
+# ─── Group Session Schemas ─────────────────────────────────────────────────────
+
+class GroupCreateResponse(BaseModel):
+    """Returned by POST /api/groups to provide the host with a join code."""
+    group_id: uuid.UUID = Field(..., description="The real Session UUID in PostgreSQL.")
+    join_code: str = Field(..., description="6-character ephemeral join code stored in Redis.")
+    created_at: datetime
+
+
+class GroupSummaryResponse(BaseModel):
+    """Returned by POST /api/groups/{group_id}/summary."""
+    group_id: uuid.UUID
+    ai_synthesis: str = Field(..., description="The generated collective summary.")

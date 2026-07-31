@@ -12,6 +12,7 @@
  *  - userInteractions     ordered list of all card interactions for submission
  *  - currentRating        like | dislike | none for the card currently shown
  *  - currentAnswer        the user's free-text answer for the card currently shown
+ *  - aiFeedback           mock feedback from the coach
  *  - isCompleted          true once the session has been submitted
  */
 
@@ -23,6 +24,7 @@ import type {
   CardPhase,
   CardsGroupedByPhase,
   RatingEnum,
+  ActionTakenEnum
 } from '@/types'
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
@@ -63,12 +65,29 @@ interface SessionState {
   isCompleted: boolean
   currentRating: RatingEnum
   currentAnswer: string
+  currentQuestions: string        // Questions user typed for the current card
+  aiFeedback: string | null
+  
+  // Evaluation data
+  preConfidence: number | null    // 0-10 slider before session starts
+  phaseEvaluations: { phase: CardPhase; perceived_difficulty: number }[]
+  postConfidence: number | null
+  postSatisfaction: number | null
+  postCognitiveLoad: number | null
 
   // Actions
   setSession: (id: string) => void
   setCards: (cards: CardsGroupedByPhase) => void
   setCurrentRating: (rating: RatingEnum) => void
   setCurrentAnswer: (answer: string) => void
+  setCurrentQuestions: (q: string) => void
+  setAiFeedback: (feedback: string | null) => void
+  setPreConfidence: (v: number) => void
+  addPhaseEvaluation: (phase: CardPhase, difficulty: number) => void
+  setPostEvaluation: (confidence: number, satisfaction: number, cognitiveLoad: number) => void
+
+  /** Helper to build an interaction for the coach API without advancing */
+  buildCurrentInteraction: (actionTaken: ActionTakenEnum, timeSpentSeconds: number) => CardInteraction | null
 
   /** Record the current card interaction and advance to the next card in this phase. */
   goToNextCard: (timeSpentSeconds: number) => void
@@ -100,15 +119,20 @@ function buildInteraction(
   actionTaken: CardInteraction['action_taken'],
   timeSpentSeconds: number,
   userAnswer: string,
+  userQuestions?: string,
+  aiSynthesis?: string,
 ): CardInteraction {
   return {
     card_id: card.id,
     phase: card.phase,
+    action: 'drawn',
     rating,
     action_taken: actionTaken,
     timestamp: new Date().toISOString(),
     time_spent_seconds: Math.max(0, Math.round(timeSpentSeconds)),
     user_answer: userAnswer.trim() !== '' ? userAnswer.trim() : null,
+    user_questions: userQuestions?.trim() || null,
+    ai_synthesis: aiSynthesis || null,
   }
 }
 
@@ -132,53 +156,65 @@ export const useSessionStore = create<SessionState>()(
       isCompleted: false,
       currentRating: 'none',
       currentAnswer: '',
+      currentQuestions: '',
+      aiFeedback: null,
+      // Evaluation
+      preConfidence: null,
+      phaseEvaluations: [],
+      postConfidence: null,
+      postSatisfaction: null,
+      postCognitiveLoad: null,
 
       // ── Setters ───────────────────────────────────────────────────────────
       setSession: (id) => set({ sessionId: id }),
       setCards: (cards) => set({ cards }),
       setCurrentRating: (rating) => set({ currentRating: rating }),
       setCurrentAnswer: (answer) => set({ currentAnswer: answer }),
+      setCurrentQuestions: (q) => set({ currentQuestions: q }),
+      setAiFeedback: (feedback) => set({ aiFeedback: feedback }),
+      setPreConfidence: (v) => set({ preConfidence: v }),
+      addPhaseEvaluation: (phase, difficulty) =>
+        set((s) => ({
+          phaseEvaluations: [
+            ...s.phaseEvaluations.filter((e) => e.phase !== phase),
+            { phase, perceived_difficulty: difficulty },
+          ],
+        })),
+      setPostEvaluation: (confidence, satisfaction, cognitiveLoad) =>
+        set({ postConfidence: confidence, postSatisfaction: satisfaction, postCognitiveLoad: cognitiveLoad }),
+
+      buildCurrentInteraction: (actionTaken, timeSpentSeconds) => {
+        const { currentRating, currentAnswer, currentQuestions, aiFeedback } = get()
+        const currentCard = get().getCurrentCard()
+        if (!currentCard) return null
+        return buildInteraction(currentCard, currentRating, actionTaken, timeSpentSeconds, currentAnswer, currentQuestions, aiFeedback || undefined)
+      },
 
       // ── Navigation ────────────────────────────────────────────────────────
       goToNextCard: (timeSpentSeconds) => {
-        const { cards, currentPhase, phaseCardIndices, currentRating, currentAnswer } = get()
-        const currentCard = get().getCurrentCard()
-        if (!currentCard || !cards) return
+        const { cards, currentPhase, phaseCardIndices } = get()
+        const interaction = get().buildCurrentInteraction('new_card', timeSpentSeconds)
+        if (!interaction || !cards) return
 
         const phaseCards = getPhaseCards(cards, currentPhase)
         const newIndex = (phaseCardIndices[currentPhase] + 1) % phaseCards.length
-
-        const interaction = buildInteraction(
-          currentCard,
-          currentRating,
-          'new_card',
-          timeSpentSeconds,
-          currentAnswer,
-        )
 
         set({
           phaseCardIndices: { ...phaseCardIndices, [currentPhase]: newIndex },
           userInteractions: [...get().userInteractions, interaction],
           currentRating: 'none',
           currentAnswer: '',
+          aiFeedback: null,
         })
       },
 
       goToNextPhase: (timeSpentSeconds) => {
-        const { currentPhase, phaseCardIndices, currentRating, currentAnswer } = get()
-        const currentCard = get().getCurrentCard()
-        if (!currentCard) return 'advanced'
-
+        const { currentPhase, phaseCardIndices } = get()
         const phaseIdx = PHASE_ORDER.indexOf(currentPhase)
         const isLast = phaseIdx === PHASE_ORDER.length - 1
-
-        const interaction = buildInteraction(
-          currentCard,
-          currentRating,
-          isLast ? 'completed' : 'next_step',
-          timeSpentSeconds,
-          currentAnswer,
-        )
+        
+        const interaction = get().buildCurrentInteraction(isLast ? 'completed' : 'next_step', timeSpentSeconds)
+        if (!interaction) return 'advanced'
 
         const newInteractions = [...get().userInteractions, interaction]
 
@@ -188,6 +224,7 @@ export const useSessionStore = create<SessionState>()(
             isCompleted: true,
             currentRating: 'none',
             currentAnswer: '',
+            aiFeedback: null,
           })
           return 'completed'
         }
@@ -199,6 +236,7 @@ export const useSessionStore = create<SessionState>()(
           userInteractions: newInteractions,
           currentRating: 'none',
           currentAnswer: '',
+          aiFeedback: null,
         })
         return 'advanced'
       },
@@ -227,6 +265,13 @@ export const useSessionStore = create<SessionState>()(
           isCompleted: false,
           currentRating: 'none',
           currentAnswer: '',
+          currentQuestions: '',
+          aiFeedback: null,
+          preConfidence: null,
+          phaseEvaluations: [],
+          postConfidence: null,
+          postSatisfaction: null,
+          postCognitiveLoad: null,
         }),
     }),
     {
@@ -238,7 +283,7 @@ export const useSessionStore = create<SessionState>()(
         cards: state.cards,
         userInteractions: state.userInteractions,
         isCompleted: state.isCompleted,
-        // currentAnswer is intentionally NOT persisted — it resets on navigation
+        // currentAnswer and aiFeedback intentionally NOT persisted
       }),
     },
   ),

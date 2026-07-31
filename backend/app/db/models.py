@@ -1,5 +1,9 @@
 """
-SQLAlchemy ORM models for the C2PCT Card Deck.
+Updated SQLAlchemy ORM models for the C2PCT Card Deck — Phase 2.
+
+New tables: User, Workshop, SessionParticipants.
+Updated:    Session — adds user_id, workshop_id, mode, status (all nullable/optional
+            so existing anonymous MVP rows remain valid).
 
 Rules (from Guidelines.md):
   - NEVER alter the schema manually; use Alembic migrations.
@@ -15,11 +19,11 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import DateTime, String, Text
+from sqlalchemy import DateTime, ForeignKey, String, Text
 from sqlalchemy import types as sa_types
 from sqlalchemy.dialects.postgresql import JSONB as PG_JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base
 
@@ -85,6 +89,24 @@ class CardPhase(str, enum.Enum):
     CONTINUOUS_DEVELOPMENT = "continuous_development"
 
 
+class UserRole(str, enum.Enum):
+    """User roles for access control."""
+    PARTICIPANT = "participant"
+    ADMIN = "admin"
+
+
+class SessionMode(str, enum.Enum):
+    """Whether the session is individual or group-based."""
+    INDIVIDUAL = "individual"
+    GROUP = "group"
+
+
+class SessionStatus(str, enum.Enum):
+    """Lifecycle status of a session."""
+    ACTIVE = "active"
+    COMPLETED = "completed"
+
+
 # ─── Card Model ───────────────────────────────────────────────────────────────
 
 class Card(Base):
@@ -127,17 +149,222 @@ class Card(Base):
         return f"<Card id={self.id} phase={self.phase} order={self.order_in_phase}>"
 
 
+# ─── User Model ───────────────────────────────────────────────────────────────
+
+class User(Base):
+    """
+    Registered user with demographic profile for scientific analysis.
+    Passwords are stored as bcrypt hashes — never plaintext.
+    """
+
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        primary_key=True,
+        default=uuid.uuid4,
+        nullable=False,
+    )
+    email: Mapped[str] = mapped_column(
+        String(320),
+        unique=True,
+        nullable=False,
+        index=True,
+        comment="User's email address (login identifier).",
+    )
+    hashed_password: Mapped[str] = mapped_column(
+        String(256),
+        nullable=False,
+        comment="bcrypt hash of the user's password.",
+    )
+    # ── Demographic profile (for research segmentation) ──────────────────────
+    discipline: Mapped[str | None] = mapped_column(
+        String(128),
+        nullable=True,
+        comment="Field of study/work (e.g. 'Computer Science', 'Psychology').",
+    )
+    niveau_etude: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+        comment="Highest education level (e.g. 'Bachelor', 'Master', 'PhD').",
+    )
+    experience_ia: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+        comment="Self-reported AI experience level (e.g. 'None', 'Beginner', 'Expert').",
+    )
+    experience_recherche: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+        comment="Self-reported research experience level.",
+    )
+    pays: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+        comment="ISO 3166-1 alpha-2 country code (e.g. 'FR', 'US', 'MA').",
+    )
+    langue: Mapped[str | None] = mapped_column(
+        String(8),
+        nullable=True,
+        comment="Preferred language ISO code (e.g. 'fr', 'en', 'ar').",
+    )
+    role: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default=UserRole.PARTICIPANT.value,
+        comment="Access role: 'participant' or 'admin'.",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    # ── Relationships ─────────────────────────────────────────────────────────
+    sessions: Mapped[list["Session"]] = relationship("Session", back_populates="user")
+    workshops_administered: Mapped[list["Workshop"]] = relationship(
+        "Workshop", back_populates="admin"
+    )
+    workshops_joined: Mapped[list["WorkshopParticipant"]] = relationship(
+        "WorkshopParticipant", back_populates="user", cascade="all, delete-orphan"
+    )
+
+    def __repr__(self) -> str:
+        return f"<User id={self.id} email={self.email} role={self.role}>"
+
+
+# ─── Workshop Model ───────────────────────────────────────────────────────────
+
+class Workshop(Base):
+    """
+    A named workshop session administered by a user with the 'admin' role.
+    Groups of 4–6 participants join under a single workshop.
+    """
+
+    __tablename__ = "workshops"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        primary_key=True,
+        default=uuid.uuid4,
+        nullable=False,
+    )
+    nom: Mapped[str] = mapped_column(
+        String(256),
+        nullable=False,
+        comment="Human-readable workshop name.",
+    )
+    admin_id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+        comment="The User who created and administers this workshop.",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    # ── Relationships ─────────────────────────────────────────────────────────
+    admin: Mapped["User"] = relationship("User", back_populates="workshops_administered")
+    sessions: Mapped[list["Session"]] = relationship("Session", back_populates="workshop")
+    participants: Mapped[list["WorkshopParticipant"]] = relationship(
+        "WorkshopParticipant", back_populates="workshop", cascade="all, delete-orphan"
+    )
+    invitations: Mapped[list["WorkshopInvitation"]] = relationship(
+        "WorkshopInvitation", back_populates="workshop", cascade="all, delete-orphan"
+    )
+
+    def __repr__(self) -> str:
+        return f"<Workshop id={self.id} nom={self.nom}>"
+
+
+# ─── WorkshopParticipant Join Table ───────────────────────────────────────────
+
+class WorkshopParticipant(Base):
+    """
+    Links users permanently to a Workshop as a team member.
+    """
+
+    __tablename__ = "workshop_participants"
+
+    workshop_id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        ForeignKey("workshops.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    joined_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    workshop: Mapped["Workshop"] = relationship("Workshop", back_populates="participants")
+    user: Mapped["User"] = relationship("User", back_populates="workshops_joined")
+
+
+# ─── WorkshopInvitation Model ─────────────────────────────────────────────────
+
+class WorkshopInvitation(Base):
+    """
+    Pending invitations sent via email to join a workshop.
+    """
+
+    __tablename__ = "workshop_invitations"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        primary_key=True,
+        default=uuid.uuid4,
+        nullable=False,
+    )
+    workshop_id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        ForeignKey("workshops.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    email: Mapped[str] = mapped_column(
+        String(320),
+        nullable=False,
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="pending",  # pending, accepted, rejected
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    workshop: Mapped["Workshop"] = relationship("Workshop", back_populates="invitations")
+
+
 # ─── Session Model ────────────────────────────────────────────────────────────
 
 class Session(Base):
     """
-    Represents an anonymous user session.
+    Represents a user session — anonymous (MVP) or authenticated (Phase 2).
 
     card_sequence (JSONB):
         Stores the full chronological list of card interactions as a JSON array.
         Each element conforms to the CardInteraction Pydantic schema.
         Using JSONB keeps the relational schema stable even as new interaction
         fields are added during data collection.
+
+    Backwards compatibility:
+        user_id and workshop_id are nullable so that existing anonymous
+        session rows (created before authentication was added) remain valid.
     """
 
     __tablename__ = "sessions"
@@ -147,8 +374,36 @@ class Session(Base):
         primary_key=True,
         default=uuid.uuid4,
         nullable=False,
-        comment="Anonymous session identifier — never tied to a user account.",
+        comment="Anonymous or authenticated session identifier.",
     )
+    # ── Phase 2 additions (nullable for backwards compat) ─────────────────────
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        PortableUUID(),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+        comment="Owning user (null for legacy anonymous sessions).",
+    )
+    workshop_id: Mapped[uuid.UUID | None] = mapped_column(
+        PortableUUID(),
+        ForeignKey("workshops.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+        comment="Workshop this session belongs to (null for individual sessions).",
+    )
+    mode: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default=SessionMode.INDIVIDUAL.value,
+        comment="Session mode: 'individual' or 'group'.",
+    )
+    status: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default=SessionStatus.ACTIVE.value,
+        comment="Lifecycle status: 'active' or 'completed'.",
+    )
+    # ── Original Phase 1 columns ──────────────────────────────────────────────
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -167,9 +422,142 @@ class Session(Base):
         default=None,
         comment=(
             "JSONB array of card interactions. "
-            "Populated by POST /api/sessions/{session_id}/complete."
+            "Each element: {card_id, action, rating, user_answer, user_questions, "
+            "ai_synthesis, perceived_difficulty, time_spent_seconds}."
         ),
     )
 
+    # ── Pre-session Evaluation ─────────────────────────────────────────────────
+    pre_confidence: Mapped[float | None] = mapped_column(
+        nullable=True,
+        default=None,
+        comment="Self-reported confidence BEFORE session (0–10 scale).",
+    )
+
+    # ── Post-session Evaluation ────────────────────────────────────────────────
+    post_confidence: Mapped[float | None] = mapped_column(
+        nullable=True,
+        default=None,
+        comment="Self-reported confidence AFTER session (0–10 scale).",
+    )
+    post_satisfaction: Mapped[float | None] = mapped_column(
+        nullable=True,
+        default=None,
+        comment="Self-reported satisfaction AFTER session (0–10 scale).",
+    )
+    post_cognitive_load: Mapped[float | None] = mapped_column(
+        nullable=True,
+        default=None,
+        comment="Self-reported cognitive load AFTER session (0–10 scale).",
+    )
+
+    # ── Relationships ─────────────────────────────────────────────────────────
+    user: Mapped["User | None"] = relationship("User", back_populates="sessions")
+    workshop: Mapped["Workshop | None"] = relationship("Workshop", back_populates="sessions")
+    participants: Mapped[list["SessionParticipants"]] = relationship(
+        "SessionParticipants", back_populates="session", cascade="all, delete-orphan"
+    )
+    audio_recordings: Mapped[list["AudioRecording"]] = relationship(
+        "AudioRecording", back_populates="session", cascade="all, delete-orphan"
+    )
+
     def __repr__(self) -> str:
-        return f"<Session id={self.id} completed_at={self.completed_at}>"
+        return f"<Session id={self.id} mode={self.mode} status={self.status}>"
+
+
+# ─── SessionParticipants Join Table ───────────────────────────────────────────
+
+class SessionParticipants(Base):
+    """
+    Many-to-many join table linking users to group sessions.
+    Allows 4–6 participants per group session.
+    """
+
+    __tablename__ = "session_participants"
+
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        ForeignKey("sessions.id", ondelete="CASCADE"),
+        primary_key=True,
+        comment="The group session.",
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+        comment="The participant user.",
+    )
+    joined_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        comment="When this user joined the session.",
+    )
+
+    # ── Relationships ─────────────────────────────────────────────────────────
+    session: Mapped["Session"] = relationship("Session", back_populates="participants")
+    user: Mapped["User"] = relationship("User")
+
+    def __repr__(self) -> str:
+        return f"<SessionParticipant session={self.session_id} user={self.user_id}>"
+
+
+# ─── AudioRecording Model ─────────────────────────────────────────────────────
+
+class AudioRecording(Base):
+    """
+    Stores metadata for an audio recording captured during a session.
+    The raw audio file lives in Supabase Storage (or local filesystem in dev).
+    Transcription and AI summary are written back once processing is complete.
+    """
+
+    __tablename__ = "audio_recordings"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        primary_key=True,
+        default=uuid.uuid4,
+        nullable=False,
+    )
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        ForeignKey("sessions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+        comment="Session this recording belongs to.",
+    )
+    file_path: Mapped[str | None] = mapped_column(
+        String(512),
+        nullable=True,
+        comment="Path / URL to the stored audio file.",
+    )
+    duration_seconds: Mapped[float | None] = mapped_column(
+        nullable=True,
+        comment="Duration of the audio recording in seconds.",
+    )
+    transcription: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        comment="Full text transcription (from Gemini / Whisper).",
+    )
+    summary: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        comment="AI-generated summary of the recording content.",
+    )
+    status: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="pending",  # pending, processing, done, error
+        comment="Processing pipeline status.",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    session: Mapped["Session"] = relationship("Session", back_populates="audio_recordings")
+
+    def __repr__(self) -> str:
+        return f"<AudioRecording id={self.id} session={self.session_id} status={self.status}>"

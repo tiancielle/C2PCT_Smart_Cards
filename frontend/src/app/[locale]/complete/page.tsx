@@ -2,8 +2,12 @@
 
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import { useTranslations, useLocale } from 'next-intl'
 import { motion, type Variants } from 'framer-motion'
 import { useSessionStore } from '@/store/useSessionStore'
+import { useAuthStore } from '@/store/useAuthStore'
+import { completeSession } from '@/lib/api'
 
 const container: Variants = {
   hidden: {},
@@ -15,15 +19,27 @@ const item: Variants = {
 }
 
 export default function CompletePage() {
+  const t = useTranslations('complete')
+  const locale = useLocale()
   const router = useRouter()
-  const { userInteractions, sessionId, isCompleted, reset, cards } = useSessionStore()
+  const { userInteractions, sessionId, phaseEvaluations, isCompleted, reset, cards } = useSessionStore()
+  const { isAuthenticated } = useAuthStore()
 
   // Guard: if navigated here directly without a completed session, redirect home
   useEffect(() => {
     if (!isCompleted && !sessionId) {
-      router.replace('/')
+      router.replace(`/${locale}`)
     }
-  }, [isCompleted, sessionId, router])
+  }, [isCompleted, sessionId, router, locale])
+
+  const [submitting, setSubmitting] = useState(false)
+  const [hasSubmittedEvals, setHasSubmittedEvals] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  // Evaluation states
+  const [postConf, setPostConf] = useState<number>(5)
+  const [postSat, setPostSat] = useState<number>(5)
+  const [postLoad, setPostLoad] = useState<number>(5)
 
   const totalCards = userInteractions.length
   const liked = userInteractions.filter((i) => i.rating === 'like').length
@@ -31,9 +47,79 @@ export default function CompletePage() {
   const totalTime = userInteractions.reduce((acc, i) => acc + i.time_spent_seconds, 0)
   const avgTime = totalCards > 0 ? Math.round(totalTime / totalCards) : 0
 
+  async function handleSubmitEvals() {
+    if (!sessionId) return
+    setSubmitting(true)
+    setError(null)
+    try {
+      await completeSession(sessionId, userInteractions, phaseEvaluations, {
+        post_confidence: postConf,
+        post_satisfaction: postSat,
+        post_cognitive_load: postLoad
+      })
+      setHasSubmittedEvals(true)
+    } catch {
+      setError('Erreur lors de la sauvegarde. Veuillez réessayer.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   function handleStartOver() {
     reset()
-    router.push('/')
+    if (isAuthenticated) {
+      router.push(`/${locale}/dashboard`)
+    } else {
+      router.push(`/${locale}`)
+    }
+  }
+
+  if (!hasSubmittedEvals) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center px-4" style={{ background: 'var(--bg-base)' }}>
+        <motion.div 
+          className="max-w-md w-full p-8 rounded-3xl"
+          style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          <div className="text-4xl text-center mb-4">🏁</div>
+          <h2 className="text-2xl font-bold mb-6 text-center">Évaluation Finale</h2>
+          
+          <div className="flex flex-col gap-8 mb-8">
+            {/* Confidence */}
+            <div>
+              <p className="text-sm font-semibold mb-2">Confiance Finale (0-10)</p>
+              <input type="range" min="0" max="10" step="1" value={postConf} onChange={e => setPostConf(Number(e.target.value))} className="w-full accent-purple-500" />
+              <div className="flex justify-between text-xs mt-1 text-neutral-500"><span>0</span><span>{postConf}</span><span>10</span></div>
+            </div>
+            {/* Satisfaction */}
+            <div>
+              <p className="text-sm font-semibold mb-2">Satisfaction globale (0-10)</p>
+              <input type="range" min="0" max="10" step="1" value={postSat} onChange={e => setPostSat(Number(e.target.value))} className="w-full accent-green-500" />
+              <div className="flex justify-between text-xs mt-1 text-neutral-500"><span>0</span><span>{postSat}</span><span>10</span></div>
+            </div>
+            {/* Cognitive Load */}
+            <div>
+              <p className="text-sm font-semibold mb-2">Charge Cognitive (0-10)</p>
+              <input type="range" min="0" max="10" step="1" value={postLoad} onChange={e => setPostLoad(Number(e.target.value))} className="w-full accent-orange-500" />
+              <div className="flex justify-between text-xs mt-1 text-neutral-500"><span>0 (Faible)</span><span>{postLoad}</span><span>10 (Élevée)</span></div>
+            </div>
+          </div>
+
+          {error && <p className="text-red-500 text-sm mb-4 text-center">{error}</p>}
+
+          <button 
+            onClick={handleSubmitEvals}
+            disabled={submitting}
+            className="w-full py-3 rounded-xl font-bold text-white transition-all disabled:opacity-50"
+            style={{ background: 'var(--primary)', boxShadow: '0 4px 14px rgba(124,58,237,0.3)' }}
+          >
+            {submitting ? 'Enregistrement...' : 'Valider et voir les résultats'}
+          </button>
+        </motion.div>
+      </div>
+    )
   }
 
   return (
@@ -69,7 +155,7 @@ export default function CompletePage() {
           className="text-4xl sm:text-5xl font-extrabold mb-4"
           style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.02em' }}
         >
-          Session{' '}
+          {t('title').split(' ')[0]}{' '}
           <span
             style={{
               background: 'linear-gradient(135deg, #7c3aed, #a78bfa)',
@@ -78,7 +164,7 @@ export default function CompletePage() {
               backgroundClip: 'text',
             }}
           >
-            Complete
+            {t('title').split(' ').slice(1).join(' ')}
           </span>
         </motion.h1>
 
@@ -87,18 +173,17 @@ export default function CompletePage() {
           className="text-lg mb-10 leading-relaxed"
           style={{ color: 'var(--text-secondary)' }}
         >
-          You've completed all three phases of the C2PCT methodology. Your interactions have been
-          saved and will help improve the system.
+          {t('subtitle')}
         </motion.p>
 
         {/* Stats grid */}
         {totalCards > 0 && (
           <motion.div variants={item} className="grid grid-cols-2 gap-4 mb-10">
             {[
-              { label: 'Cards Reviewed', value: totalCards, icon: '🃏' },
-              { label: 'Avg. Time per Card', value: `${avgTime}s`, icon: '⏱️' },
-              { label: 'Liked', value: liked, icon: '👍' },
-              { label: 'Disliked', value: disliked, icon: '👎' },
+              { label: t('cards_reviewed'), value: totalCards, icon: '🃏' },
+              { label: t('avg_time'), value: `${avgTime}s`, icon: '⏱️' },
+              { label: t('liked'), value: liked, icon: '👍' },
+              { label: t('disliked'), value: disliked, icon: '👎' },
             ].map(({ label, value, icon }) => (
               <div
                 key={label}
@@ -127,7 +212,7 @@ export default function CompletePage() {
         {totalCards > 0 && (
           <motion.div variants={item} className="mb-10 text-left">
             <h2 className="text-2xl font-bold mb-4" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
-              Your Session Review
+              {t('review_title')}
             </h2>
             <div className="flex flex-col gap-4">
               {userInteractions.map((interaction, idx) => {
@@ -158,7 +243,7 @@ export default function CompletePage() {
                     </div>
                     <div className="p-3 rounded-xl" style={{ background: 'var(--bg-base)', border: '1px solid var(--border-subtle)' }}>
                       <p className="text-sm whitespace-pre-wrap" style={{ color: 'var(--text-secondary)' }}>
-                        {interaction.user_answer || <span className="italic opacity-50">(No answer provided)</span>}
+                        {interaction.user_answer || <span className="italic opacity-50">{t('no_answer')}</span>}
                       </p>
                     </div>
                   </div>
@@ -175,14 +260,14 @@ export default function CompletePage() {
           whileHover={{ scale: 1.04 }}
           whileTap={{ scale: 0.97 }}
           onClick={handleStartOver}
-          className="px-10 py-4 rounded-2xl font-semibold text-white"
+          className="px-10 py-4 rounded-2xl font-semibold text-white w-full sm:w-auto"
           style={{
             background: 'linear-gradient(135deg, #7c3aed, #6d28d9)',
-            boxShadow: '0 0 40px rgba(124,58,237,0.4)',
+            boxShadow: '0 4px 24px rgba(124,58,237,0.4)',
             fontFamily: 'var(--font-display)',
           }}
         >
-          Start a New Session →
+          {isAuthenticated ? '← Dashboard' : t('start_over')}
         </motion.button>
 
         <motion.p

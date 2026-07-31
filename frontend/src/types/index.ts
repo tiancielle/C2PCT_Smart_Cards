@@ -43,3 +43,7 @@ export interface CompleteSessionResponse {
   completed_at: string
   interaction_count: number
 }
+
+export interface CoachResponse {
+  ai_feedback: string
+}

@@ -8,16 +8,19 @@ import type {
   CardInteraction,
   SessionCreateResponse,
   CompleteSessionResponse,
+  CoachResponse,
 } from '@/types'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 
 // ─── Sessions ─────────────────────────────────────────────────────────────────
 
-export async function createSession(): Promise<SessionCreateResponse> {
+export async function createSession(preConfidence?: number): Promise<SessionCreateResponse> {
+  const body = preConfidence !== undefined ? { pre_confidence: preConfidence } : {}
   const res = await fetch(`${API_URL}/api/sessions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
   })
   if (!res.ok) {
     throw new Error(`Failed to create session: ${res.status} ${res.statusText}`)
@@ -28,16 +31,68 @@ export async function createSession(): Promise<SessionCreateResponse> {
 export async function completeSession(
   sessionId: string,
   interactions: CardInteraction[],
+  phaseEvaluations: { phase: string; perceived_difficulty: number }[],
+  postEvaluations?: {
+    post_confidence: number | null
+    post_satisfaction: number | null
+    post_cognitive_load: number | null
+  }
 ): Promise<CompleteSessionResponse> {
+  const payload = {
+    interactions,
+    phase_evaluations: phaseEvaluations,
+    ...(postEvaluations || {})
+  }
   const res = await fetch(`${API_URL}/api/sessions/${sessionId}/complete`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ interactions }),
+    body: JSON.stringify(payload),
   })
   if (!res.ok) {
     throw new Error(`Failed to complete session: ${res.status} ${res.statusText}`)
   }
   return res.json() as Promise<CompleteSessionResponse>
+}
+
+export async function fetchSessionResults(sessionId: string): Promise<any> {
+  const res = await fetch(`${API_URL}/api/sessions/${sessionId}/results`, {
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json' },
+  })
+  if (!res.ok) {
+    throw new Error(`Failed to fetch session results: ${res.status} ${res.statusText}`)
+  }
+  return res.json()
+}
+
+export async function uploadAudio(sessionId: string, file: File): Promise<any> {
+  const formData = new FormData()
+  formData.append('file', file)
+  
+  const res = await fetch(`${API_URL}/api/sessions/${sessionId}/audio`, {
+    method: 'POST',
+    body: formData, // Do not set Content-Type, browser will set it with boundary
+  })
+  
+  if (!res.ok) {
+    throw new Error(`Failed to upload audio: ${res.status} ${res.statusText}`)
+  }
+  return res.json()
+}
+
+export async function submitToCoach(
+  sessionId: string,
+  interaction: CardInteraction,
+): Promise<CoachResponse> {
+  const res = await fetch(`${API_URL}/api/sessions/${sessionId}/coach`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ interaction }),
+  })
+  if (!res.ok) {
+    throw new Error(`Failed to get coaching feedback: ${res.status} ${res.statusText}`)
+  }
+  return res.json() as Promise<CoachResponse>
 }
 
 // ─── Cards ────────────────────────────────────────────────────────────────────
@@ -51,4 +106,79 @@ export async function fetchCards(): Promise<CardsGroupedByPhase> {
     throw new Error(`Failed to fetch cards: ${res.status} ${res.statusText}`)
   }
   return res.json() as Promise<CardsGroupedByPhase>
+}
+
+// ─── Workshops ────────────────────────────────────────────────────────────────
+
+export async function fetchWorkshops(token: string) {
+  const res = await fetch(`${API_URL}/api/workshops`, {
+    headers: { Authorization: `Bearer ${token}` }
+  })
+  if (!res.ok) throw new Error('Failed to fetch workshops')
+  return res.json()
+}
+
+export async function createWorkshop(token: string, nom: string) {
+  const res = await fetch(`${API_URL}/api/workshops`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ nom })
+  })
+  if (!res.ok) throw new Error('Failed to create workshop')
+  return res.json()
+}
+
+export async function fetchWorkshopDetails(token: string, workshopId: string) {
+  const res = await fetch(`${API_URL}/api/workshops/${workshopId}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  })
+  if (!res.ok) throw new Error('Failed to fetch workshop')
+  return res.json()
+}
+
+export async function inviteToWorkshop(token: string, workshopId: string, email: string) {
+  const res = await fetch(`${API_URL}/api/workshops/${workshopId}/invite`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ email })
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    throw new Error(data.detail || 'Failed to invite user')
+  }
+  return res.json()
+}
+
+export async function fetchPendingInvitations(token: string) {
+  const res = await fetch(`${API_URL}/api/workshops/invitations/pending`, {
+    headers: { Authorization: `Bearer ${token}` }
+  })
+  if (!res.ok) throw new Error('Failed to fetch invitations')
+  return res.json()
+}
+
+export async function acceptInvitation(token: string, inviteId: string) {
+  const res = await fetch(`${API_URL}/api/workshops/invitations/${inviteId}/accept`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` }
+  })
+  if (!res.ok) throw new Error('Failed to accept invitation')
+  return res.json()
+}
+
+export async function startWorkshopSession(token: string, workshopId: string) {
+  const res = await fetch(`${API_URL}/api/workshops/${workshopId}/sessions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` }
+  })
+  if (!res.ok) throw new Error('Failed to start session')
+  return res.json()
+}
+
+export async function fetchActiveWorkshopSessions(token: string, workshopId: string) {
+  const res = await fetch(`${API_URL}/api/workshops/${workshopId}/sessions/active`, {
+    headers: { Authorization: `Bearer ${token}` }
+  })
+  if (!res.ok) throw new Error('Failed to fetch active sessions')
+  return res.json()
 }

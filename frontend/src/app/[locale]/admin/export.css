@@ -1,0 +1,54 @@
+/* 
+  Print stylesheet for generating clean PDFs from the Dashboard.
+  When the user triggers window.print(), this hides non-essential elements
+  and ensures Recharts graphs render crisply on a white background.
+*/
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 20mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  /* Hide navigation, buttons, and decorative backgrounds */
+  nav, button, .no-print, [aria-hidden="true"] {
+    display: none !important;
+  }
+
+  /* Force light theme colors for printing */
+  :root {
+    --bg-base: #ffffff;
+    --bg-surface: #ffffff;
+    --bg-elevated: #ffffff;
+    --text-primary: #000000;
+    --text-secondary: #333333;
+    --text-muted: #666666;
+    --border-subtle: #e5e7eb;
+    --border-muted: #e5e7eb;
+  }
+
+  /* Reset layout constraints for full page width */
+  main {
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Ensure cards don't break across pages if possible */
+  .print-card {
+    break-inside: avoid;
+    box-shadow: none !important;
+    border: 1px solid #ccc !important;
+    margin-bottom: 2rem !important;
+  }
+
+  /* Recharts SVGs */
+  .recharts-wrapper {
+    margin: 0 auto !important;
+  }
+}

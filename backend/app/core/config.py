@@ -6,6 +6,8 @@ Never hardcode secrets here.
 Typing: Python 3.11+ built-in generics (list[str] instead of List[str]).
 """
 
+import secrets
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -38,6 +40,13 @@ class Settings(BaseSettings):
     @property
     def ALLOWED_ORIGINS(self) -> list[str]:
         return [origin.strip() for origin in self.ALLOWED_ORIGINS_STR.split(",")]
+
+    # ── JWT Auth ──────────────────────────────────────────────────────────────
+    # IMPORTANT: Set SECRET_KEY to a strong random value in production via env var.
+    # Generate one with: python -c "import secrets; print(secrets.token_hex(32))"
+    SECRET_KEY: str = secrets.token_hex(32)  # Falls back to random key in dev
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
 
 
 settings = Settings()

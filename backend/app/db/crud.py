@@ -28,6 +28,14 @@ def create_session(db: DBSession) -> Session:
     return new_session
 
 
+def create_group_session(db: DBSession) -> Session:
+    new_session = Session(mode="group")
+    db.add(new_session)
+    db.commit()
+    db.refresh(new_session)
+    return new_session
+
+
 def get_session(db: DBSession, session_id: uuid.UUID) -> Session | None:
     """Return the Session with the given UUID, or None if not found."""
     return db.get(Session, session_id)
@@ -49,6 +57,25 @@ def complete_session(
         interaction.model_dump(mode="json") for interaction in interactions
     ]
     session.completed_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(session)
+    return session
+
+
+def add_interaction(
+    db: DBSession,
+    session: Session,
+    interaction: CardInteraction,
+) -> Session:
+    """
+    Append a single CardInteraction to the session's card_sequence JSONB array.
+    This supports incremental saves for the AI Coach workflow.
+    """
+    current_sequence = session.card_sequence or []
+    # Reassigning the list forces SQLAlchemy to detect the JSONB mutation
+    current_sequence.append(interaction.model_dump(mode="json"))
+    session.card_sequence = list(current_sequence)
+    
     db.commit()
     db.refresh(session)
     return session
