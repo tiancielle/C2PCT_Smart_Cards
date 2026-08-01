@@ -65,7 +65,7 @@ services:
     container_name: c2pct_frontend
     restart: unless-stopped
     env_file:
-      - ./frontend/.env.local
+      - ./frontend/.env
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:8000
     ports:
