@@ -1,12 +1,18 @@
 'use client'
 
 /**
- * Zustand auth store — persisted to localStorage.
- * Stores the JWT token and user profile. Cleared on logout.
+ * Zustand auth store — persisted to sessionStorage.
+ *
+ * sessionStorage is tab-isolated: each browser tab gets its own auth state.
+ * This allows multiple test sessions to run in parallel without interfering.
+ * Data survives F5 page refreshes but is cleared when the tab is closed.
+ *
+ * We use Zustand's createJSONStorage() helper which lazy-evaluates
+ * the storage object (only on the client), making it fully SSR-safe.
  */
 
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { persist, createJSONStorage } from 'zustand/middleware'
 import type { UserProfile } from '@/lib/api-auth'
 
 interface AuthState {
@@ -33,22 +39,9 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: 'c2pct-auth',
-      // Use sessionStorage so each tab (including private windows) has
-      // an independent session — prevents cross-tab logout interference.
-      storage: typeof window !== 'undefined'
-        ? {
-            getItem: (key: string) => {
-              const value = window.sessionStorage.getItem(key)
-              return value ? JSON.parse(value) : null
-            },
-            setItem: (key: string, value: unknown) => {
-              window.sessionStorage.setItem(key, JSON.stringify(value))
-            },
-            removeItem: (key: string) => {
-              window.sessionStorage.removeItem(key)
-            },
-          }
-        : undefined,
+      // createJSONStorage lazily accesses sessionStorage only on the client —
+      // this is the correct SSR-safe pattern for Next.js App Router.
+      storage: createJSONStorage(() => sessionStorage),
       partialize: (state) => ({
         token: state.token,
         user: state.user,

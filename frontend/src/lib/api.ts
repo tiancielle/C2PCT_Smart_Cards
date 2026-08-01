@@ -114,7 +114,11 @@ export async function fetchWorkshops(token: string) {
   const res = await fetch(`${API_URL}/api/workshops`, {
     headers: { Authorization: `Bearer ${token}` }
   })
-  if (!res.ok) throw new Error('Failed to fetch workshops')
+  if (!res.ok) {
+    const err: any = new Error(`Failed to fetch workshops: ${res.status}`)
+    err.status = res.status
+    throw err
+  }
   return res.json()
 }
 

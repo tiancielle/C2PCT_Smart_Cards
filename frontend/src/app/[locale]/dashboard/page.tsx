@@ -52,10 +52,20 @@ export default function DashboardPage() {
     try {
       const ws = await fetchWorkshops(token)
       setWorkshops(ws)
+    } catch (err: any) {
+      // 401 means token is expired or belongs to a different tab's user
+      if (err?.status === 401 || String(err).includes('401')) {
+        logout()
+        router.replace(`/${locale}/login`)
+        return
+      }
+      console.error('Failed to load workshops:', err)
+    }
+    try {
       const invs = await fetchPendingInvitations(token)
       setInvitations(invs)
     } catch (err) {
-      console.error(err)
+      console.error('Failed to load invitations:', err)
     }
   }
 
