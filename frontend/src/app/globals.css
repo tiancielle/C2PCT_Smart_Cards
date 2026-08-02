@@ -1,41 +1,57 @@
 /* ── Google Fonts (must precede all other rules) ───────────────────────────── */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600;700&family=Cairo:wght@400;600;700&display=swap');
 
 @import "tailwindcss";
 
 /* ── Design Tokens ─────────────────────────────────────────────────────────── */
 :root {
-  /* Backgrounds */
-  --bg-base: #05050f;
-  --bg-surface: #0c0c1d;
-  --bg-elevated: #12122a;
-  --bg-glass: rgba(12, 12, 29, 0.7);
+  /* Design Tokens from design.html */
+  --cream: #F8F3E9;
+  --paper: #FFFEFB;
+  --ink: #2C2620;
+  --ink-soft: #6b6357;
+  --line: rgba(44,38,32,0.14);
+  --line-soft: rgba(44,38,32,0.08);
+  --radius: 20px;
+  --shadow: 0 2px 4px rgba(44,38,32,0.04), 0 12px 28px -10px rgba(44,38,32,0.16);
+
+  /* Deck Colors A to G */
+  --deck-a: #5B7C99;
+  --deck-b: #C98A3D;
+  --deck-c: #5C8A62;
+  --deck-d: #8B5D8F;
+  --deck-e: #4C9A94;
+  --deck-f: #B85C4A;
+  --deck-g: #5F5A8C;
+
+  /* App Theme Variables mapped to design tokens */
+  --bg-base: var(--cream);
+  --bg-surface: var(--paper);
+  --bg-elevated: #FFFDF9;
+  --bg-glass: rgba(248, 243, 233, 0.88);
 
   /* Borders */
-  --border-subtle: rgba(255, 255, 255, 0.06);
-  --border-muted: rgba(255, 255, 255, 0.12);
+  --border-subtle: var(--line-soft);
+  --border-muted: var(--line);
 
   /* Brand */
-  --primary: #7c3aed;
-  --primary-light: #a78bfa;
-  --primary-glow: rgba(124, 58, 237, 0.35);
-
-  /* Phase colours */
-  --phase-problem: #f59e0b;
-  --phase-problem-glow: rgba(245, 158, 11, 0.25);
-  --phase-solution: #06b6d4;
-  --phase-solution-glow: rgba(6, 182, 212, 0.25);
-  --phase-development: #10b981;
-  --phase-development-glow: rgba(16, 185, 129, 0.25);
+  --primary: var(--ink);
+  --primary-light: #5B7C99;
+  --primary-glow: rgba(44, 38, 32, 0.16);
 
   /* Text */
-  --text-primary: #f0f0ff;
-  --text-secondary: rgba(240, 240, 255, 0.65);
-  --text-muted: rgba(240, 240, 255, 0.35);
+  --text-primary: var(--ink);
+  --text-secondary: var(--ink-soft);
+  --text-muted: rgba(44, 38, 32, 0.45);
 
   /* Fonts */
   --font-sans: 'Inter', system-ui, sans-serif;
-  --font-display: 'Outfit', system-ui, sans-serif;
+  --font-display: 'Fraunces', serif;
+  --font-arabic: 'Cairo', sans-serif;
+}
+
+[lang="ar"] body, body[dir="rtl"] {
+  font-family: var(--font-arabic), var(--font-sans);
 }
 
 @theme inline {

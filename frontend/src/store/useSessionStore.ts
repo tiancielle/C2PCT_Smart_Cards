@@ -6,7 +6,7 @@
  *
  * Tracks:
  *  - session_id           anonymous UUID from the backend
- *  - currentPhase         which of the 3 C2PCT phases the user is in
+ *  - currentPhase         which of the 7 C2PCT decks the user is in
  *  - phaseCardIndices     per-phase card index (so each phase cycles independently)
  *  - cards                full card deck from GET /api/cards
  *  - userInteractions     ordered list of all card interactions for submission
@@ -30,29 +30,55 @@ import type {
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
 export const PHASE_ORDER: CardPhase[] = [
-  'problem_focused',
-  'solution_focused',
-  'continuous_development',
+  'understand',
+  'decompose',
+  'structure',
+  'transfer_generalize',
+  'communicate',
+  'evaluate_improve',
+  'metacognition',
 ]
 
+export const PHASE_DECK_INFO: Record<CardPhase, { label: string; letter: string; color: string; desc: string }> = {
+  understand: { label: 'Understand', letter: 'A', color: '#5B7C99', desc: 'Context, needs, actors, constraints' },
+  decompose: { label: 'Decompose', letter: 'B', color: '#C98A3D', desc: 'Break the problem into parts' },
+  structure: { label: 'Structure', letter: 'C', color: '#5C8A62', desc: 'Reasoning, planning, strategy' },
+  transfer_generalize: { label: 'Transfer & Generalize', letter: 'D', color: '#8B5D8F', desc: 'Analogies and generalization' },
+  communicate: { label: 'Communicate', letter: 'E', color: '#4C9A94', desc: 'Share and represent ideas' },
+  evaluate_improve: { label: 'Evaluate & Improve', letter: 'F', color: '#B85C4A', desc: 'Validate, create, improve' },
+  metacognition: { label: 'Metacognition', letter: 'G', color: '#5F5A8C', desc: 'Reflect on your own thinking' },
+}
+
 export const PHASE_LABELS: Record<CardPhase, string> = {
-  problem_focused: 'Problem-Focused',
-  solution_focused: 'Solution-Focused',
-  continuous_development: 'Continuous Development',
+  understand: 'Understand',
+  decompose: 'Decompose',
+  structure: 'Structure',
+  transfer_generalize: 'Transfer & Generalize',
+  communicate: 'Communicate',
+  evaluate_improve: 'Evaluate & Improve',
+  metacognition: 'Metacognition',
 }
 
 export const PHASE_DESCRIPTIONS: Record<CardPhase, string> = {
-  problem_focused: 'Understand and frame the problem deeply before jumping to solutions.',
-  solution_focused: 'Explore, decompose, and design your approach systematically.',
-  continuous_development: 'Reflect, iterate, and improve your thinking over time.',
+  understand: 'Context, needs, actors, constraints',
+  decompose: 'Break the problem into parts',
+  structure: 'Reasoning, planning, strategy',
+  transfer_generalize: 'Analogies and generalization',
+  communicate: 'Share and represent ideas',
+  evaluate_improve: 'Validate, create, improve',
+  metacognition: 'Reflect on your own thinking',
 }
 
 // ─── Store types ──────────────────────────────────────────────────────────────
 
 interface PhaseIndices {
-  problem_focused: number
-  solution_focused: number
-  continuous_development: number
+  understand: number
+  decompose: number
+  structure: number
+  transfer_generalize: number
+  communicate: number
+  evaluate_improve: number
+  metacognition: number
 }
 
 interface SessionState {
@@ -67,7 +93,7 @@ interface SessionState {
   currentAnswer: string
   currentQuestions: string        // Questions user typed for the current card
   aiFeedback: string | null
-  
+
   // Evaluation data
   preConfidence: number | null    // 0-10 slider before session starts
   phaseEvaluations: { phase: CardPhase; perceived_difficulty: number }[]
@@ -78,6 +104,7 @@ interface SessionState {
   // Actions
   setSession: (id: string) => void
   setCards: (cards: CardsGroupedByPhase) => void
+  setCurrentPhase: (phase: CardPhase) => void
   setCurrentRating: (rating: RatingEnum) => void
   setCurrentAnswer: (answer: string) => void
   setCurrentQuestions: (q: string) => void
@@ -85,12 +112,14 @@ interface SessionState {
   setPreConfidence: (v: number) => void
   addPhaseEvaluation: (phase: CardPhase, difficulty: number) => void
   setPostEvaluation: (confidence: number, satisfaction: number, cognitiveLoad: number) => void
+  addCustomCard: (phase: CardPhase, question: string) => void
 
   /** Helper to build an interaction for the coach API without advancing */
   buildCurrentInteraction: (actionTaken: ActionTakenEnum, timeSpentSeconds: number) => CardInteraction | null
 
   /** Record the current card interaction and advance to the next card in this phase. */
   goToNextCard: (timeSpentSeconds: number) => void
+  goToPrevCard: () => void
 
   /**
    * Record the current card interaction and advance to the next phase.
@@ -100,6 +129,9 @@ interface SessionState {
 
   /** Get the card currently being shown. */
   getCurrentCard: () => Card | null
+
+  /** Set the index for a specific phase deck. */
+  setPhaseCardIndex: (phase: CardPhase, index: number) => void
 
   /** 0-based index of the current phase in PHASE_ORDER. */
   getCurrentPhaseIndex: () => number
@@ -131,17 +163,35 @@ function buildInteraction(
     timestamp: new Date().toISOString(),
     time_spent_seconds: Math.max(0, Math.round(timeSpentSeconds)),
     user_answer: userAnswer.trim() !== '' ? userAnswer.trim() : null,
-    user_questions: userQuestions?.trim() || null,
-    ai_synthesis: aiSynthesis || null,
+    user_questions: userQuestions?.trim() ? userQuestions.trim() : null,
+    ai_synthesis: aiSynthesis?.trim() ? aiSynthesis.trim() : null,
   }
+}
+
+function mergeCards(existing: CardsGroupedByPhase | null, incoming: CardsGroupedByPhase): CardsGroupedByPhase {
+  if (!existing) return incoming
+
+  const merged: CardsGroupedByPhase = { ...incoming }
+
+  for (const phase of PHASE_ORDER) {
+    const baseCards = incoming[phase] ?? []
+    const customCards = (existing[phase] ?? []).filter((card) => card.id.startsWith('custom-'))
+    merged[phase] = [...baseCards, ...customCards]
+  }
+
+  return merged
 }
 
 // ─── Store ────────────────────────────────────────────────────────────────────
 
 const initialPhaseIndices: PhaseIndices = {
-  problem_focused: 0,
-  solution_focused: 0,
-  continuous_development: 0,
+  understand: 0,
+  decompose: 0,
+  structure: 0,
+  transfer_generalize: 0,
+  communicate: 0,
+  evaluate_improve: 0,
+  metacognition: 0,
 }
 
 export const useSessionStore = create<SessionState>()(
@@ -149,7 +199,7 @@ export const useSessionStore = create<SessionState>()(
     (set, get) => ({
       // ── Initial state ──────────────────────────────────────────────────────
       sessionId: null,
-      currentPhase: 'problem_focused',
+      currentPhase: 'understand',
       phaseCardIndices: { ...initialPhaseIndices },
       cards: null,
       userInteractions: [],
@@ -167,12 +217,17 @@ export const useSessionStore = create<SessionState>()(
 
       // ── Setters ───────────────────────────────────────────────────────────
       setSession: (id) => set({ sessionId: id }),
-      setCards: (cards) => set({ cards }),
+      setCards: (cards) => set((state) => ({ cards: mergeCards(state.cards, cards) })),
+      setCurrentPhase: (phase) => set({ currentPhase: phase }),
       setCurrentRating: (rating) => set({ currentRating: rating }),
       setCurrentAnswer: (answer) => set({ currentAnswer: answer }),
       setCurrentQuestions: (q) => set({ currentQuestions: q }),
       setAiFeedback: (feedback) => set({ aiFeedback: feedback }),
       setPreConfidence: (v) => set({ preConfidence: v }),
+      setPhaseCardIndex: (phase, index) =>
+        set((state) => ({
+          phaseCardIndices: { ...state.phaseCardIndices, [phase]: Math.max(0, Math.floor(index)) },
+        })),
       addPhaseEvaluation: (phase, difficulty) =>
         set((s) => ({
           phaseEvaluations: [
@@ -190,20 +245,62 @@ export const useSessionStore = create<SessionState>()(
         return buildInteraction(currentCard, currentRating, actionTaken, timeSpentSeconds, currentAnswer, currentQuestions, aiFeedback || undefined)
       },
 
+      addCustomCard: (phase, question) => {
+        const trimmedQuestion = question.trim()
+        if (!trimmedQuestion) return
+
+        set((state) => {
+          const cards = state.cards ?? {}
+          const phaseCards = cards[phase] ?? []
+          const customCard: Card = {
+            id: `custom-${Date.now()}`,
+            phase,
+            question_text: trimmedQuestion,
+            order_in_phase: phaseCards.length,
+          }
+
+          return {
+            cards: {
+              ...cards,
+              [phase]: [...phaseCards, customCard],
+            },
+          }
+        })
+      },
+
       // ── Navigation ────────────────────────────────────────────────────────
       goToNextCard: (timeSpentSeconds) => {
         const { cards, currentPhase, phaseCardIndices } = get()
         const interaction = get().buildCurrentInteraction('new_card', timeSpentSeconds)
-        if (!interaction || !cards) return
+        if (!cards) return
 
         const phaseCards = getPhaseCards(cards, currentPhase)
-        const newIndex = (phaseCardIndices[currentPhase] + 1) % phaseCards.length
+        if (phaseCards.length === 0) return
+        const newIndex = ((phaseCardIndices[currentPhase] ?? 0) + 1) % phaseCards.length
 
         set({
           phaseCardIndices: { ...phaseCardIndices, [currentPhase]: newIndex },
-          userInteractions: [...get().userInteractions, interaction],
+          userInteractions: interaction ? [...get().userInteractions, interaction] : get().userInteractions,
           currentRating: 'none',
           currentAnswer: '',
+          currentQuestions: '',
+          aiFeedback: null,
+        })
+      },
+
+      goToPrevCard: () => {
+        const { cards, currentPhase, phaseCardIndices } = get()
+        if (!cards) return
+        const phaseCards = getPhaseCards(cards, currentPhase)
+        if (phaseCards.length === 0) return
+        const curr = phaseCardIndices[currentPhase] ?? 0
+        const prevIndex = (curr - 1 + phaseCards.length) % phaseCards.length
+
+        set({
+          phaseCardIndices: { ...phaseCardIndices, [currentPhase]: prevIndex },
+          currentRating: 'none',
+          currentAnswer: '',
+          currentQuestions: '',
           aiFeedback: null,
         })
       },
@@ -212,7 +309,7 @@ export const useSessionStore = create<SessionState>()(
         const { currentPhase, phaseCardIndices } = get()
         const phaseIdx = PHASE_ORDER.indexOf(currentPhase)
         const isLast = phaseIdx === PHASE_ORDER.length - 1
-        
+
         const interaction = get().buildCurrentInteraction(isLast ? 'completed' : 'next_step', timeSpentSeconds)
         if (!interaction) return 'advanced'
 
@@ -224,6 +321,7 @@ export const useSessionStore = create<SessionState>()(
             isCompleted: true,
             currentRating: 'none',
             currentAnswer: '',
+            currentQuestions: '',
             aiFeedback: null,
           })
           return 'completed'
@@ -236,6 +334,7 @@ export const useSessionStore = create<SessionState>()(
           userInteractions: newInteractions,
           currentRating: 'none',
           currentAnswer: '',
+          currentQuestions: '',
           aiFeedback: null,
         })
         return 'advanced'
@@ -247,7 +346,8 @@ export const useSessionStore = create<SessionState>()(
         if (!cards) return null
         const phaseCards = getPhaseCards(cards, currentPhase)
         if (phaseCards.length === 0) return null
-        return phaseCards[phaseCardIndices[currentPhase]] ?? phaseCards[0]
+        const idx = phaseCardIndices[currentPhase] ?? 0
+        return phaseCards[idx % phaseCards.length] ?? null
       },
 
       getCurrentPhaseIndex: () => {
@@ -258,7 +358,7 @@ export const useSessionStore = create<SessionState>()(
       reset: () =>
         set({
           sessionId: null,
-          currentPhase: 'problem_focused',
+          currentPhase: 'understand',
           phaseCardIndices: { ...initialPhaseIndices },
           cards: null,
           userInteractions: [],

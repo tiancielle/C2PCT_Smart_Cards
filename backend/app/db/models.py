@@ -83,10 +83,15 @@ class PortableJSONB(sa_types.TypeDecorator):  # type: ignore[type-arg]
 # ─── Enums ────────────────────────────────────────────────────────────────────
 
 class CardPhase(str, enum.Enum):
-    """The three C2PCT methodology phases a card can belong to."""
-    PROBLEM_FOCUSED = "problem_focused"
-    SOLUTION_FOCUSED = "solution_focused"
-    CONTINUOUS_DEVELOPMENT = "continuous_development"
+    """The C2PCT methodology phases a card can belong to."""
+    # 7 Decks from design.html
+    UNDERSTAND = "understand"
+    DECOMPOSE = "decompose"
+    STRUCTURE = "structure"
+    TRANSFER_GENERALIZE = "transfer_generalize"
+    COMMUNICATE = "communicate"
+    EVALUATE_IMPROVE = "evaluate_improve"
+    METACOGNITION = "metacognition"
 
 
 class UserRole(str, enum.Enum):

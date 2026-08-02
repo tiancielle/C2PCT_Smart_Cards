@@ -9,17 +9,15 @@ import { useAuthStore } from '@/store/useAuthStore'
 import { useSessionStore } from '@/store/useSessionStore'
 import { createSession, fetchWorkshops, fetchPendingInvitations, acceptInvitation, createWorkshop } from '@/lib/api'
 
-const PHASE_ICONS: Record<string, string> = {
-  problem_focused: '🔍',
-  solution_focused: '⚡',
-  continuous_development: '🌱',
-}
-
-const PHASE_COLORS: Record<string, string> = {
-  problem_focused: '#f59e0b',
-  solution_focused: '#06b6d4',
-  continuous_development: '#10b981',
-}
+const PHASE_ORDER = [
+  'understand',
+  'decompose',
+  'structure',
+  'transfer_generalize',
+  'communicate',
+  'evaluate_improve',
+  'metacognition',
+]
 
 export default function DashboardPage() {
   const t = useTranslations('dashboard')
@@ -124,6 +122,13 @@ export default function DashboardPage() {
     { key: 'problem_focused', phase: 'Problem-Focused', icon: '🔍', color: '#f59e0b', description: 'Understand and frame the problem deeply before jumping to solutions.' },
     { key: 'solution_focused', phase: 'Solution-Focused', icon: '⚡', color: '#06b6d4', description: 'Explore, decompose, and design your approach systematically.' },
     { key: 'continuous_development', phase: 'Continuous Development', icon: '🌱', color: '#10b981', description: 'Reflect, iterate, and improve your thinking over time.' },
+    { key: 'understand', phase: 'Understand', icon: '🧐', color: '#8b5cf6', description: 'Gain a deep understanding of the problem and its context.' },
+    { key: 'decompose', phase: 'Decompose', icon: '🧩', color: '#f97316', description: 'Break down complex problems into manageable parts.' },
+    { key: 'structure', phase: 'Structure', icon: '🏗️', color: '#3b82f6', description: 'Organize your thoughts and solutions in a clear structure.' },
+    { key: 'transfer_generalize', phase: 'Transfer & Generalize', icon: '🔄', color: '#14b8a6', description: 'Apply learned concepts to new contexts and problems.' },
+    { key: 'communicate', phase: 'Communicate', icon: '🗣️', color: '#e11d48', description: 'Effectively convey your ideas and solutions to others.' },
+    { key: 'evaluate_improve', phase: 'Evaluate & Improve', icon: '🔧', color: '#facc15', description: 'Critically assess your work and seek ways to enhance it.' },
+    { key: 'metacognition', phase: 'Metacognition', icon: '🧠', color: '#6366f1', description: 'Reflect on your thinking and learning processes.' }
   ]
 
   return (

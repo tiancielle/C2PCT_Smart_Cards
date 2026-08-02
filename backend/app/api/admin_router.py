@@ -55,7 +55,7 @@ def get_overview_stats(admin: AdminUser, db: DbDep):
         .where(Session.completed_at.is_not(None))
     ).scalar() or 0.0
     
-    avg_minutes = avg_dur / 60.0
+    avg_minutes = float(avg_dur) / 60.0
 
     return OverviewStatsResponse(
         total_sessions=total_sessions,

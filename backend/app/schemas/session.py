@@ -39,9 +39,13 @@ class CardActionEnum(str, enum.Enum):
 
 class CardPhaseEnum(str, enum.Enum):
     """Must mirror CardPhase in models.py."""
-    PROBLEM_FOCUSED = "problem_focused"
-    SOLUTION_FOCUSED = "solution_focused"
-    CONTINUOUS_DEVELOPMENT = "continuous_development"
+    UNDERSTAND = "understand"
+    DECOMPOSE = "decompose"
+    STRUCTURE = "structure"
+    TRANSFER_GENERALIZE = "transfer_generalize"
+    COMMUNICATE = "communicate"
+    EVALUATE_IMPROVE = "evaluate_improve"
+    METACOGNITION = "metacognition"
 
 
 # ─── Card Interaction (element of card_sequence JSONB array) ──────────────────
@@ -198,9 +202,14 @@ class CardOut(BaseModel):
 class CardsGroupedByPhase(BaseModel):
     """Response shape for GET /api/cards — cards pre-grouped by phase."""
 
-    problem_focused: list[CardOut] = Field(default_factory=list)
-    solution_focused: list[CardOut] = Field(default_factory=list)
-    continuous_development: list[CardOut] = Field(default_factory=list)
+    understand: list[CardOut] = Field(default_factory=list)
+    decompose: list[CardOut] = Field(default_factory=list)
+    structure: list[CardOut] = Field(default_factory=list)
+    transfer_generalize: list[CardOut] = Field(default_factory=list)
+    communicate: list[CardOut] = Field(default_factory=list)
+    evaluate_improve: list[CardOut] = Field(default_factory=list)
+    metacognition: list[CardOut] = Field(default_factory=list)
+
 
 
 # ─── Group Session Schemas ─────────────────────────────────────────────────────

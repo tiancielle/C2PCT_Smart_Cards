@@ -19,9 +19,13 @@ import type { CardPhase } from '@/types'
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 
 const PHASE_CONFIG: Record<CardPhase, { color: string; glow: string; border: string; icon: string; label: string }> = {
-  problem_focused:      { color: '#f59e0b', glow: 'rgba(245,158,11,0.25)', border: 'rgba(245,158,11,0.45)', icon: '🔍', label: 'Problem-Focused' },
-  solution_focused:     { color: '#06b6d4', glow: 'rgba(6,182,212,0.25)',  border: 'rgba(6,182,212,0.45)',  icon: '⚡', label: 'Solution-Focused' },
-  continuous_development:{ color: '#10b981', glow: 'rgba(16,185,129,0.25)', border: 'rgba(16,185,129,0.45)', icon: '🌱', label: 'Continuous Development' },
+  understand: { color: '#5B7C99', glow: 'rgba(91,124,153,0.25)', border: 'rgba(91,124,153,0.45)', icon: '🔍', label: 'Understand' },
+  decompose: { color: '#C98A3D', glow: 'rgba(201,138,61,0.25)', border: 'rgba(201,138,61,0.45)', icon: '🧩', label: 'Decompose' },
+  structure: { color: '#5C8A62', glow: 'rgba(92,138,98,0.25)', border: 'rgba(92,138,98,0.45)', icon: '📋', label: 'Structure' },
+  transfer_generalize: { color: '#B85C4A', glow: 'rgba(184,92,74,0.25)', border: 'rgba(184,92,74,0.45)', icon: '🔄', label: 'Transfer & Generalize' },
+  communicate: { color: '#457B9D', glow: 'rgba(69,123,157,0.25)', border: 'rgba(69,123,157,0.45)', icon: '💬', label: 'Communicate' },
+  evaluate_improve: { color: '#925392', glow: 'rgba(146,83,146,0.25)', border: 'rgba(146,83,146,0.45)', icon: '🔧', label: 'Evaluate & Improve' },
+  metacognition: { color: '#3C3C3C', glow: 'rgba(60,60,60,0.25)', border: 'rgba(60,60,60,0.45)', icon: '🧠', label: 'Metacognition' },
 }
 
 export default function GroupPage() {
@@ -31,7 +35,7 @@ export default function GroupPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
 
-  const sessionId  = searchParams.get('sessionId') || searchParams.get('id')
+  const sessionId = searchParams.get('sessionId') || searchParams.get('id')
   const workshopId = searchParams.get('workshopId')
 
   // Auth
@@ -53,18 +57,18 @@ export default function GroupPage() {
   } = useSessionStore()
 
   const [loadingCards, setLoadingCards] = useState(!cards)
-  const [chatInput, setChatInput]       = useState('')
+  const [chatInput, setChatInput] = useState('')
   const [answerSubmitted, setAnswerSubmitted] = useState(false)
   const [allPhasesComplete, setAllPhasesComplete] = useState(false)
   const [workshopAdminId, setWorkshopAdminId] = useState<string | null>(null)
-  const [summarizing, setSummarizing]   = useState(false)
-  const [summary, setSummary]           = useState<string | null>(null)
+  const [summarizing, setSummarizing] = useState(false)
+  const [summary, setSummary] = useState<string | null>(null)
   const chatRef = useRef<HTMLDivElement>(null)
 
   // Per-card timer
-  const timerRef    = useRef<number>(0)
+  const timerRef = useRef<number>(0)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
-  const startTimer  = useCallback(() => {
+  const startTimer = useCallback(() => {
     timerRef.current = 0
     if (intervalRef.current) clearInterval(intervalRef.current)
     intervalRef.current = setInterval(() => { timerRef.current += 1 }, 1000)
@@ -80,7 +84,7 @@ export default function GroupPage() {
   // ── 1. Bootstrap: connect WS + set session + fetch workshop info ─────────────
   useEffect(() => {
     if (!sessionId || !workshopId) { router.replace(`/${locale}/dashboard`); return }
-    if (!token)                    { router.replace(`/${locale}/login`);     return }
+    if (!token) { router.replace(`/${locale}/login`); return }
 
     setSession(sessionId)
     connect(workshopId, token)
@@ -120,10 +124,10 @@ export default function GroupPage() {
   }, [currentCard?.id, startTimer])
 
   // ── Derived ──────────────────────────────────────────────────────────────────
-  const phaseIndex   = getCurrentPhaseIndex()
-  const cfg          = PHASE_CONFIG[currentPhase]
-  const isAdmin      = !!workshopAdminId && !!user && workshopAdminId === user.id
-  const isFormValid  = currentAnswer.trim() !== '' && currentRating !== 'none'
+  const phaseIndex = getCurrentPhaseIndex()
+  const cfg = PHASE_CONFIG[currentPhase]
+  const isAdmin = !!workshopAdminId && !!user && workshopAdminId === user.id
+  const isFormValid = currentAnswer.trim() !== '' && currentRating !== 'none'
 
   // ── Handlers ─────────────────────────────────────────────────────────────────
   const handleSendChat = (e: React.FormEvent) => {
@@ -138,20 +142,20 @@ export default function GroupPage() {
 
     // Record in store
     const state = useSessionStore.getState()
-    const card  = state.getCurrentCard()
+    const card = state.getCurrentCard()
     if (!card) return
 
     const interaction = {
-      card_id:           card.id,
-      phase:             card.phase,
-      action:            'drawn' as const,
-      rating:            currentRating,
-      action_taken:      'new_card' as const,
-      timestamp:         new Date().toISOString(),
+      card_id: card.id,
+      phase: card.phase,
+      action: 'drawn' as const,
+      rating: currentRating,
+      action_taken: 'new_card' as const,
+      timestamp: new Date().toISOString(),
       time_spent_seconds: Math.max(0, Math.round(elapsed)),
-      user_answer:       currentAnswer.trim(),
-      user_questions:    currentQuestions.trim() || null,
-      ai_synthesis:      null,
+      user_answer: currentAnswer.trim(),
+      user_questions: currentQuestions.trim() || null,
+      ai_synthesis: null,
     }
     useSessionStore.setState(s => ({ userInteractions: [...s.userInteractions, interaction] }))
 
@@ -344,9 +348,9 @@ export default function GroupPage() {
           {/* Phase stepper */}
           <div className="flex items-center gap-0 justify-center mb-8">
             {PHASE_ORDER.map((phase, i) => {
-              const pcfg   = PHASE_CONFIG[phase]
+              const pcfg = PHASE_CONFIG[phase]
               const isDone = i < phaseIndex
-              const isAct  = i === phaseIndex
+              const isAct = i === phaseIndex
               return (
                 <div key={phase} className="flex items-center">
                   <div className="flex flex-col items-center">
@@ -354,8 +358,8 @@ export default function GroupPage() {
                       className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold border-2 transition-all"
                       style={{
                         borderColor: isAct || isDone ? pcfg.color : 'rgba(255,255,255,0.12)',
-                        background:  isAct ? `${pcfg.color}22` : isDone ? `${pcfg.color}11` : 'rgba(255,255,255,0.04)',
-                        boxShadow:   isAct ? `0 0 16px ${pcfg.glow}` : 'none',
+                        background: isAct ? `${pcfg.color}22` : isDone ? `${pcfg.color}11` : 'rgba(255,255,255,0.04)',
+                        boxShadow: isAct ? `0 0 16px ${pcfg.glow}` : 'none',
                       }}
                     >
                       {isDone
@@ -369,7 +373,7 @@ export default function GroupPage() {
                   {i < PHASE_ORDER.length - 1 && (
                     <div className="w-12 sm:w-20 h-px mx-1" style={{
                       background: i < phaseIndex
-                        ? `linear-gradient(90deg, ${PHASE_CONFIG[PHASE_ORDER[i]].color}, ${PHASE_CONFIG[PHASE_ORDER[i+1]].color})`
+                        ? `linear-gradient(90deg, ${PHASE_CONFIG[PHASE_ORDER[i]].color}, ${PHASE_CONFIG[PHASE_ORDER[i + 1]].color})`
                         : 'var(--border-subtle)',
                     }} />
                   )}
@@ -442,7 +446,7 @@ export default function GroupPage() {
                       color: 'var(--text-primary)',
                     }}
                     onFocus={e => { e.target.style.borderColor = cfg.color; e.target.style.boxShadow = `0 0 0 3px ${cfg.glow}` }}
-                    onBlur={e  => { e.target.style.borderColor = currentAnswer.trim() ? cfg.border : 'var(--border-subtle)'; e.target.style.boxShadow = 'none' }}
+                    onBlur={e => { e.target.style.borderColor = currentAnswer.trim() ? cfg.border : 'var(--border-subtle)'; e.target.style.boxShadow = 'none' }}
                   />
                 </div>
 

@@ -1,9 +1,13 @@
 // Shared TypeScript types — mirror the backend Pydantic schemas
 
 export type CardPhase =
-  | 'problem_focused'
-  | 'solution_focused'
-  | 'continuous_development'
+  | 'understand'
+  | 'decompose'
+  | 'structure'
+  | 'transfer_generalize'
+  | 'communicate'
+  | 'evaluate_improve'
+  | 'metacognition'
 
 export type RatingEnum = 'like' | 'dislike' | 'none'
 
@@ -14,23 +18,31 @@ export interface Card {
   phase: CardPhase
   question_text: string
   order_in_phase: number
+  strategy?: string
 }
 
 export interface CardsGroupedByPhase {
-  problem_focused: Card[]
-  solution_focused: Card[]
-  continuous_development: Card[]
+  understand?: Card[]
+  decompose?: Card[]
+  structure?: Card[]
+  transfer_generalize?: Card[]
+  communicate?: Card[]
+  evaluate_improve?: Card[]
+  metacognition?: Card[]
 }
 
 /** Mirrors backend CardInteraction schema — element of the JSONB card_sequence */
 export interface CardInteraction {
   card_id: string
   phase: CardPhase
+  action?: 'drawn' | 'skipped'
   rating: RatingEnum
   action_taken: ActionTakenEnum
   timestamp: string             // ISO 8601 UTC
   time_spent_seconds: number
   user_answer: string | null    // Free-text answer to the card question; null if left blank
+  user_questions?: string | null
+  ai_synthesis?: string | null
 }
 
 export interface SessionCreateResponse {

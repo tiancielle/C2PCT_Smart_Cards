@@ -89,9 +89,13 @@ def get_cards(db: DbDep) -> CardsGroupedByPhase:
 
     grouped = CardsGroupedByPhase()
     phase_map: dict[str, list[CardOut]] = {
-        CardPhaseEnum.PROBLEM_FOCUSED.value: grouped.problem_focused,
-        CardPhaseEnum.SOLUTION_FOCUSED.value: grouped.solution_focused,
-        CardPhaseEnum.CONTINUOUS_DEVELOPMENT.value: grouped.continuous_development,
+        CardPhaseEnum.UNDERSTAND.value: grouped.understand,
+        CardPhaseEnum.DECOMPOSE.value: grouped.decompose,
+        CardPhaseEnum.STRUCTURE.value: grouped.structure,
+        CardPhaseEnum.TRANSFER_GENERALIZE.value: grouped.transfer_generalize,
+        CardPhaseEnum.COMMUNICATE.value: grouped.communicate,
+        CardPhaseEnum.EVALUATE_IMPROVE.value: grouped.evaluate_improve,
+        CardPhaseEnum.METACOGNITION.value: grouped.metacognition,
     }
 
     for card in cards:
