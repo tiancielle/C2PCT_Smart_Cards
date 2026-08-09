@@ -43,7 +43,7 @@ export default function GroupPage() {
 
   // Group WS
   const {
-    connect, disconnect, isConnected, participants, chatMessages,
+    connect, disconnect, isConnected, participants, participantsSubmitted, chatMessages,
     sendMessage, clientId, groupPhaseState, groupJustificationText, groupVotes, setGroupJustificationText
   } = useGroupStore()
 
@@ -205,6 +205,7 @@ export default function GroupPage() {
 
     // Announce submission in chat
     sendMessage('chat', { content: `✅ ${user?.email ?? 'Participant'} a soumis une réponse.` })
+    sendMessage('submit_answer')
 
     setAnswerSubmitted(true)
   }
@@ -232,7 +233,9 @@ export default function GroupPage() {
   // Voting resolution (Admin only)
   useEffect(() => {
     if (isAdmin && groupPhaseState === 'voting') {
-      const allVoted = participants.length === 0 || participants.every(p => groupVotes[p] !== undefined)
+      // Need at least one participant and everyone must have voted
+      const totalVoters = Object.keys(groupVotes).length
+      const allVoted = participants.length > 0 && participants.every(p => groupVotes[p] !== undefined)
       if (allVoted) {
         const allAccepted = participants.every(p => groupVotes[p] === 'accept')
         if (allAccepted) {
@@ -509,8 +512,32 @@ export default function GroupPage() {
                           {t('submit_vote_btn')}
                         </button>
                       ) : (
-                        <div className="p-4 rounded-xl text-center text-sm font-semibold" style={{ background: 'var(--bg-base)', color: 'var(--text-muted)' }}>
-                          {t('waiting_votes')} ({Object.keys(groupVotes).length} / {participants.length})
+                        <div className="flex flex-col gap-4">
+                          {!groupVotes[clientId!] ? (
+                            <div className="flex gap-3">
+                              <button
+                                onClick={() => handleVote('accept')}
+                                className="flex-1 py-3 rounded-xl font-bold text-sm text-white"
+                                style={{ background: '#10b981' }}
+                              >
+                                ✓ {t('accept_btn')}
+                              </button>
+                              <button
+                                onClick={() => handleVote('reject')}
+                                className="flex-1 py-3 rounded-xl font-bold text-sm text-white"
+                                style={{ background: '#ef4444' }}
+                              >
+                                ✕ {t('reject_btn')}
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="text-center text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
+                              Vous avez voté {groupVotes[clientId!] === 'accept' ? '👍' : '👎'}
+                            </div>
+                          )}
+                          <div className="p-4 rounded-xl text-center text-sm font-semibold" style={{ background: 'var(--bg-base)', color: 'var(--text-muted)' }}>
+                            {t('waiting_votes')} ({Object.keys(groupVotes).length} / {participants.length})
+                          </div>
                         </div>
                       )}
                     </div>
@@ -670,26 +697,34 @@ export default function GroupPage() {
 
                 {/* Navigation (Admin only) */}
                 {isAdmin ? (
-                  <div className="flex gap-3">
-                    <button
-                      onClick={handleNextCard}
-                      className="flex-1 py-3.5 rounded-2xl font-semibold text-sm transition-all"
-                      style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-muted)', color: 'var(--text-secondary)' }}
-                    >
-                      Autre carte →
-                    </button>
-                    <button
-                      onClick={handleNextPhase}
-                      className="flex-1 py-3.5 rounded-2xl font-bold text-sm text-white transition-all"
-                      style={{
-                        background: `linear-gradient(135deg, ${cfg.color}dd, ${cfg.color})`,
-                        boxShadow: `0 4px 20px ${cfg.glow}`,
-                      }}
-                    >
-                      {phaseIndex === PHASE_ORDER.length - 1
-                        ? '🏁 Terminer'
-                        : t('finish_phase_btn')}
-                    </button>
+                  <div className="flex flex-col gap-3">
+                    <div className="flex gap-3">
+                      <button
+                        onClick={handleNextCard}
+                        className="flex-1 py-3.5 rounded-2xl font-semibold text-sm transition-all"
+                        style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-muted)', color: 'var(--text-secondary)' }}
+                      >
+                        Autre carte →
+                      </button>
+                      <button
+                        onClick={handleNextPhase}
+                        disabled={participantsSubmitted.length < participants.length}
+                        className="flex-1 py-3.5 rounded-2xl font-bold text-sm text-white transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                        style={{
+                          background: `linear-gradient(135deg, ${cfg.color}dd, ${cfg.color})`,
+                          boxShadow: `0 4px 20px ${cfg.glow}`,
+                        }}
+                      >
+                        {phaseIndex === PHASE_ORDER.length - 1
+                          ? '🏁 Terminer'
+                          : t('finish_phase_btn')}
+                      </button>
+                    </div>
+                    {participantsSubmitted.length < participants.length && (
+                      <p className="text-center text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
+                        En attente des réponses... ({participantsSubmitted.length} / {participants.length})
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <div className="p-4 rounded-2xl text-center text-sm font-semibold" style={{ color: 'var(--text-muted)', background: 'var(--bg-elevated)' }}>

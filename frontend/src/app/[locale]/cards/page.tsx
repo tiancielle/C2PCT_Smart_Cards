@@ -7,6 +7,8 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { fetchCards, submitToCoach, completeSession, createSession } from '@/lib/api'
 import { useAudioRecorder } from '@/lib/useAudioRecorder'
 import { useAuthStore } from '@/store/useAuthStore'
+import { useAgentChat } from '@/hooks/useAgentChat'
+import AgentChatPanel from '@/components/chat/AgentChatPanel'
 import {
   PHASE_DECK_INFO,
   PHASE_ORDER,
@@ -105,6 +107,9 @@ export default function CardsPage() {
 
   const { isAuthenticated } = useAuthStore()
   const { isRecording, isUploading, startRecording, stopRecording, error: audioError } = useAudioRecorder(sessionId)
+
+  const { messages, isTyping, sendMessage, clearMessages } = useAgentChat(sessionId || '')
+  const [isChatOpen, setIsChatOpen] = useState(false)
 
   const [loadingCards, setLoadingCards] = useState(!cards)
   const [submittingCoach, setSubmittingCoach] = useState(false)
@@ -247,11 +252,12 @@ export default function CardsPage() {
 
     setSubmittingCoach(true)
     setError(null)
+    setIsChatOpen(true)
     try {
-      const response = await submitToCoach(sessionId, interaction)
-      setAiFeedback(response.ai_feedback)
-    } catch {
-      setError('Failed to reach AI Coach. Please check your connection.')
+      await sendMessage({ interaction })
+      setAiFeedback('true') // Marks as responded to enable Next Card / Next Phase
+    } catch (err) {
+      setError(t('error_save'))
     } finally {
       setSubmittingCoach(false)
     }
@@ -541,7 +547,7 @@ export default function CardsPage() {
             />
             <div className="mt-2 flex items-center justify-between text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
               <span>0 (Facile)</span>
-              <span className="text-base" style={{ color: 'var(--text-primary)' }}>{phaseDifficulty}</span>
+              <span className="text-base" style={{ color: 'var(--phaseDifficulty)' }}>{phaseDifficulty}</span>
               <span>10 (Difficile)</span>
             </div>
           </div>
@@ -897,30 +903,6 @@ export default function CardsPage() {
                 </button>
               </div>
 
-              <AnimatePresence>
-                {aiFeedback && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0, y: -14 }}
-                    animate={{ opacity: 1, height: 'auto', y: 0 }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="mt-5 overflow-hidden rounded-[18px] border p-5"
-                    style={{ background: 'rgba(91,124,153,0.08)', borderColor: 'rgba(91,124,153,0.26)' }}
-                  >
-                    <div className="flex items-start gap-3">
-                      <div className="text-[24px]">🤖</div>
-                      <div>
-                        <h4 className="mb-1 text-sm font-semibold" style={{ color: phaseInfo.color }}>
-                          {t('coach_feedback')}
-                        </h4>
-                        <p className="text-sm leading-[1.6]" style={{ color: 'var(--text-primary)' }}>
-                          {aiFeedback}
-                        </p>
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
               <div className="mt-5 flex flex-col gap-3 sm:flex-row">
                 {!hasCoachResponded ? (
                   <motion.button
@@ -1012,6 +994,12 @@ export default function CardsPage() {
       </main>
     </>
   )}
+      <AgentChatPanel 
+        isOpen={isChatOpen} 
+        onClose={() => setIsChatOpen(false)} 
+        messages={messages} 
+        isTyping={isTyping} 
+      />
     </div>
   )
 }

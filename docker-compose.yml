@@ -47,6 +47,12 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-c2pct_user}:${POSTGRES_PASSWORD:-c2pct_password}@db:5432/${POSTGRES_DB:-c2pct_db}
       REDIS_URL: redis://redis:6379/0
       ALLOWED_ORIGINS_STR: "http://localhost:3000"
+      # Point Ollama to the host machine (since Ollama runs locally on your Mac, not in Docker)
+      OLLAMA_BASE_URL: "http://host.docker.internal:11434"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: >
+      bash -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     ports:
       - "8000:8000"
     volumes:

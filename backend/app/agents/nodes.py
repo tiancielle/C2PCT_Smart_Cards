@@ -34,7 +34,7 @@ def _format_prompt(template: str, state: AgentState) -> str:
     )
 
 
-def facilitator_node(state: AgentState) -> dict:
+async def facilitator_node(state: AgentState) -> dict:
     """
     Facilitator (Supervisor) — analyzes the user's answer and decides
     which specialist agent should handle the response.
@@ -49,7 +49,7 @@ def facilitator_node(state: AgentState) -> dict:
     system_prompt = _format_prompt(FACILITATOR_SYSTEM, state)
 
     try:
-        response = llm.invoke([
+        response = await llm.ainvoke([
             SystemMessage(content=system_prompt),
             HumanMessage(content=state.get("user_answer", "")),
         ])
@@ -78,7 +78,7 @@ def facilitator_node(state: AgentState) -> dict:
         return {"route_to": "coach"}
 
 
-def coach_node(state: AgentState) -> dict:
+async def coach_node(state: AgentState) -> dict:
     """
     Coach Cognitif — provides structured feedback on the user's reasoning,
     identifies gaps, and recommends C2PCT strategies.
@@ -86,26 +86,27 @@ def coach_node(state: AgentState) -> dict:
     llm = get_llm()
     if llm is None:
         return {
-            "messages": [AIMessage(content=_mock_coach_feedback(state))],
+            "messages": [AIMessage(content=_mock_coach_feedback(state), name="coach")],
         }
 
     system_prompt = _format_prompt(COACH_SYSTEM, state)
 
     try:
-        response = llm.invoke([
+        response = await llm.ainvoke([
             SystemMessage(content=system_prompt),
             HumanMessage(content=state.get("user_answer", "")),
         ])
+        response.name = "coach"
         return {"messages": [response]}
 
     except Exception as e:
         logger.error(f"Coach node error: {e}")
         return {
-            "messages": [AIMessage(content=_mock_coach_feedback(state))],
+            "messages": [AIMessage(content=_mock_coach_feedback(state), name="coach")],
         }
 
 
-def creativity_node(state: AgentState) -> dict:
+async def creativity_node(state: AgentState) -> dict:
     """
     Agent Créativité — stimulates divergent thinking and proposes
     creative alternatives when the user's reasoning is too conventional.
@@ -113,22 +114,23 @@ def creativity_node(state: AgentState) -> dict:
     llm = get_llm()
     if llm is None:
         return {
-            "messages": [AIMessage(content=_mock_creativity_feedback(state))],
+            "messages": [AIMessage(content=_mock_creativity_feedback(state), name="creativity")],
         }
 
     system_prompt = _format_prompt(CREATIVITY_SYSTEM, state)
 
     try:
-        response = llm.invoke([
+        response = await llm.ainvoke([
             SystemMessage(content=system_prompt),
             HumanMessage(content=state.get("user_answer", "")),
         ])
+        response.name = "creativity"
         return {"messages": [response]}
 
     except Exception as e:
         logger.error(f"Creativity node error: {e}")
         return {
-            "messages": [AIMessage(content=_mock_creativity_feedback(state))],
+            "messages": [AIMessage(content=_mock_creativity_feedback(state), name="creativity")],
         }
 
 

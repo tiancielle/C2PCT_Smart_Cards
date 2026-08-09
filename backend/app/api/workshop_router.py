@@ -161,12 +161,21 @@ def accept_invitation(
     # Mark as accepted
     invite.status = "accepted"
 
-    # Add as participant
-    participant = WorkshopParticipant(
-        workshop_id=invite.workshop_id,
-        user_id=current_user.id
+    # Add as participant only if not already a member
+    from sqlalchemy import select as sa_select
+    existing = db.scalar(
+        sa_select(WorkshopParticipant).where(
+            WorkshopParticipant.workshop_id == invite.workshop_id,
+            WorkshopParticipant.user_id == current_user.id,
+        )
     )
-    db.add(participant)
+    if not existing:
+        participant = WorkshopParticipant(
+            workshop_id=invite.workshop_id,
+            user_id=current_user.id
+        )
+        db.add(participant)
+
     db.commit()
 
     return {"status": "accepted", "workshop_id": invite.workshop_id}

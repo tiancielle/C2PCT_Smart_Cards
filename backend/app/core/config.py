@@ -8,6 +8,7 @@ Typing: Python 3.11+ built-in generics (list[str] instead of List[str]).
 
 import secrets
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,6 +30,12 @@ class Settings(BaseSettings):
 
     # ── Database ──────────────────────────────────────────────────────────────
     DATABASE_URL: str = "postgresql://c2pct_user:c2pct_password@localhost:5432/c2pct_db"
+
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def strip_pgbouncer(cls, v: str) -> str:
+        """Remove ?pgbouncer=true parameter as psycopg2 does not support it."""
+        return v.replace("?pgbouncer=true", "").replace("&pgbouncer=true", "")
 
     # ── Redis ─────────────────────────────────────────────────────────────────
     REDIS_URL: str = "redis://localhost:6379/0"

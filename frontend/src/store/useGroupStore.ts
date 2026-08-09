@@ -18,6 +18,7 @@ interface GroupState {
   
   // State
   participants: string[]
+  participantsSubmitted: string[]
   chatMessages: ChatMessage[]
   sharedAnswer: string
   
@@ -49,6 +50,7 @@ export const useGroupStore = create<GroupState>((set, get) => ({
   clientId: null,
   
   participants: [],
+  participantsSubmitted: [],
   chatMessages: [],
   sharedAnswer: '',
   groupPhaseState: 'answering',
@@ -102,6 +104,7 @@ export const useGroupStore = create<GroupState>((set, get) => ({
       isConnected: false, 
       groupId: null, 
       participants: [], 
+      participantsSubmitted: [],
       chatMessages: [], 
       sharedAnswer: '',
       groupPhaseState: 'answering',
@@ -173,14 +176,21 @@ export const useGroupStore = create<GroupState>((set, get) => ({
         break
         
       case 'draw_card':
+        set({ participantsSubmitted: [] })
         // We can hook this into useSessionStore or trigger a global event
         // For simplicity, we just dispatch a custom event that the group page listens to
         window.dispatchEvent(new CustomEvent('group_draw_card', { detail: msg }))
         break
         
       case 'next_phase':
-        set({ groupPhaseState: 'answering', groupJustificationText: '', groupVotes: {} })
+        set({ groupPhaseState: 'answering', groupJustificationText: '', groupVotes: {}, participantsSubmitted: [] })
         window.dispatchEvent(new CustomEvent('group_next_phase', { detail: msg }))
+        break
+
+      case 'submit_answer':
+        if (!get().participantsSubmitted.includes(msg.sender_id)) {
+          set({ participantsSubmitted: [...get().participantsSubmitted, msg.sender_id] })
+        }
         break
 
       // Justification & Voting

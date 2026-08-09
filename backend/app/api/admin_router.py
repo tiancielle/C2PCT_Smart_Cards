@@ -84,8 +84,8 @@ def get_overview_stats(admin: AdminUser, db: DbDep):
             phase_stats[phase]["total_time"] += inter.get("time_spent_seconds") or 0
             
             rating = inter.get("rating")
-            if rating is not None:
-                phase_stats[phase]["total_rating"] += rating
+            if rating in ("like", "dislike"):
+                phase_stats[phase]["total_rating"] += (1 if rating == "like" else 0)
                 phase_stats[phase]["rated_count"] += 1
 
     # Format phase_stats
