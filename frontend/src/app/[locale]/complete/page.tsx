@@ -25,16 +25,22 @@ export default function CompletePage() {
   const { userInteractions, sessionId, phaseEvaluations, isCompleted, reset, cards } = useSessionStore()
   const { isAuthenticated } = useAuthStore()
 
-  // Guard: if navigated here directly without a completed session, redirect home
-  useEffect(() => {
-    if (!isCompleted && !sessionId) {
-      router.replace(`/${locale}`)
-    }
-  }, [isCompleted, sessionId, router, locale])
-
   const [submitting, setSubmitting] = useState(false)
   const [hasSubmittedEvals, setHasSubmittedEvals] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [isHydrated, setIsHydrated] = useState(false)
+
+  useEffect(() => {
+    setIsHydrated(true)
+  }, [])
+
+  // Guard: if navigated here directly without a completed session, redirect home
+  useEffect(() => {
+    if (!isHydrated) return
+    if (!isCompleted && !sessionId) {
+      router.replace(`/${locale}`)
+    }
+  }, [isHydrated, isCompleted, sessionId, router, locale])
 
   // Evaluation states
   const [postConf, setPostConf] = useState<number>(5)
@@ -73,6 +79,8 @@ export default function CompletePage() {
       router.push(`/${locale}`)
     }
   }
+
+  if (!isHydrated) return null
 
   if (!hasSubmittedEvals) {
     return (

@@ -85,17 +85,17 @@ def seeded_cards(client: TestClient, db: DBSession) -> list[Card]:
     """
     cards = [
         Card(
-            phase=CardPhase.PROBLEM_FOCUSED.value,
+            phase=CardPhase.UNDERSTAND.value,
             order_in_phase=0,
             question_text="What is the core problem?",
         ),
         Card(
-            phase=CardPhase.SOLUTION_FOCUSED.value,
+            phase=CardPhase.DECOMPOSE.value,
             order_in_phase=0,
             question_text="What is the simplest solution?",
         ),
         Card(
-            phase=CardPhase.CONTINUOUS_DEVELOPMENT.value,
+            phase=CardPhase.STRUCTURE.value,
             order_in_phase=0,
             question_text="What did you learn?",
         ),

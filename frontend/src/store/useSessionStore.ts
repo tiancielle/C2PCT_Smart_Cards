@@ -84,6 +84,7 @@ interface PhaseIndices {
 interface SessionState {
   // State
   sessionId: string | null
+  scenarioType: 'worst_case' | 'best_case' | null
   currentPhase: CardPhase
   phaseCardIndices: PhaseIndices
   cards: CardsGroupedByPhase | null
@@ -100,9 +101,10 @@ interface SessionState {
   postConfidence: number | null
   postSatisfaction: number | null
   postCognitiveLoad: number | null
+  transitionReflection: string | null
 
   // Actions
-  setSession: (id: string) => void
+  setSession: (id: string, scenarioType?: 'worst_case' | 'best_case') => void
   setCards: (cards: CardsGroupedByPhase) => void
   setCurrentPhase: (phase: CardPhase) => void
   setCurrentRating: (rating: RatingEnum) => void
@@ -110,6 +112,7 @@ interface SessionState {
   setCurrentQuestions: (q: string) => void
   setAiFeedback: (feedback: string | null) => void
   setPreConfidence: (v: number) => void
+  setTransitionReflection: (v: string) => void
   addPhaseEvaluation: (phase: CardPhase, difficulty: number) => void
   setPostEvaluation: (confidence: number, satisfaction: number, cognitiveLoad: number) => void
   addCustomCard: (phase: CardPhase, question: string) => void
@@ -118,14 +121,18 @@ interface SessionState {
   buildCurrentInteraction: (actionTaken: ActionTakenEnum, timeSpentSeconds: number) => CardInteraction | null
 
   /** Record the current card interaction and advance to the next card in this phase. */
-  goToNextCard: (timeSpentSeconds: number) => void
+  goToNextCard: (timeSpentSeconds: number, skipInteraction?: boolean) => void
   goToPrevCard: () => void
 
   /**
    * Record the current card interaction and advance to the next phase.
-   * Returns 'completed' if this was the last phase, 'advanced' otherwise.
+   * Returns 'completed' if this was the last phase of best_case or regular session,
+   * 'transition' if it was the last phase of worst_case, 'advanced' otherwise.
    */
-  goToNextPhase: (timeSpentSeconds: number) => 'completed' | 'advanced'
+  goToNextPhase: (timeSpentSeconds: number, skipInteraction?: boolean) => 'completed' | 'advanced' | 'transition'
+
+  /** Start Round 2 (best_case) with a new session ID */
+  startBestCaseRound: (newSessionId: string) => void
 
   /** Get the card currently being shown. */
   getCurrentCard: () => Card | null
@@ -199,6 +206,7 @@ export const useSessionStore = create<SessionState>()(
     (set, get) => ({
       // ── Initial state ──────────────────────────────────────────────────────
       sessionId: null,
+      scenarioType: null,
       currentPhase: 'understand',
       phaseCardIndices: { ...initialPhaseIndices },
       cards: null,
@@ -214,9 +222,10 @@ export const useSessionStore = create<SessionState>()(
       postConfidence: null,
       postSatisfaction: null,
       postCognitiveLoad: null,
+      transitionReflection: null,
 
       // ── Setters ───────────────────────────────────────────────────────────
-      setSession: (id) => set({ sessionId: id }),
+      setSession: (id, scenarioType) => set({ sessionId: id, scenarioType: scenarioType || null }),
       setCards: (cards) => set((state) => ({ cards: mergeCards(state.cards, cards) })),
       setCurrentPhase: (phase) => set({ currentPhase: phase }),
       setCurrentRating: (rating) => set({ currentRating: rating }),
@@ -224,6 +233,7 @@ export const useSessionStore = create<SessionState>()(
       setCurrentQuestions: (q) => set({ currentQuestions: q }),
       setAiFeedback: (feedback) => set({ aiFeedback: feedback }),
       setPreConfidence: (v) => set({ preConfidence: v }),
+      setTransitionReflection: (v) => set({ transitionReflection: v }),
       setPhaseCardIndex: (phase, index) =>
         set((state) => ({
           phaseCardIndices: { ...state.phaseCardIndices, [phase]: Math.max(0, Math.floor(index)) },
@@ -269,9 +279,9 @@ export const useSessionStore = create<SessionState>()(
       },
 
       // ── Navigation ────────────────────────────────────────────────────────
-      goToNextCard: (timeSpentSeconds) => {
+      goToNextCard: (timeSpentSeconds, skipInteraction = false) => {
         const { cards, currentPhase, phaseCardIndices } = get()
-        const interaction = get().buildCurrentInteraction('new_card', timeSpentSeconds)
+        const interaction = skipInteraction ? null : get().buildCurrentInteraction('new_card', timeSpentSeconds)
         if (!cards) return
 
         const phaseCards = getPhaseCards(cards, currentPhase)
@@ -305,26 +315,30 @@ export const useSessionStore = create<SessionState>()(
         })
       },
 
-      goToNextPhase: (timeSpentSeconds) => {
+      goToNextPhase: (timeSpentSeconds, skipInteraction = false) => {
         const { currentPhase, phaseCardIndices } = get()
         const phaseIdx = PHASE_ORDER.indexOf(currentPhase)
         const isLast = phaseIdx === PHASE_ORDER.length - 1
 
-        const interaction = get().buildCurrentInteraction(isLast ? 'completed' : 'next_step', timeSpentSeconds)
-        if (!interaction) return 'advanced'
+        let interaction = null
+        if (!skipInteraction) {
+          interaction = get().buildCurrentInteraction(isLast ? 'completed' : 'next_step', timeSpentSeconds)
+          if (!interaction) return 'advanced'
+        }
 
-        const newInteractions = [...get().userInteractions, interaction]
+        const newInteractions = skipInteraction ? get().userInteractions : [...get().userInteractions, interaction!]
 
         if (isLast) {
+          const isTransition = get().scenarioType === 'worst_case'
           set({
             userInteractions: newInteractions,
-            isCompleted: true,
+            isCompleted: !isTransition,
             currentRating: 'none',
             currentAnswer: '',
             currentQuestions: '',
             aiFeedback: null,
           })
-          return 'completed'
+          return isTransition ? 'transition' : 'completed'
         }
 
         const nextPhase = PHASE_ORDER[phaseIdx + 1]
@@ -338,6 +352,22 @@ export const useSessionStore = create<SessionState>()(
           aiFeedback: null,
         })
         return 'advanced'
+      },
+
+      startBestCaseRound: (newSessionId) => {
+        set({
+          sessionId: newSessionId,
+          scenarioType: 'best_case',
+          currentPhase: 'understand',
+          phaseCardIndices: { ...initialPhaseIndices },
+          userInteractions: [],
+          phaseEvaluations: [],
+          isCompleted: false,
+          currentRating: 'none',
+          currentAnswer: '',
+          currentQuestions: '',
+          aiFeedback: null,
+        })
       },
 
       // ── Getters ───────────────────────────────────────────────────────────

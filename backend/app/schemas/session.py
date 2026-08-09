@@ -113,10 +113,14 @@ class PhaseEvaluation(BaseModel):
 # ─── Request / Response schemas ───────────────────────────────────────────────
 
 class SessionCreateRequest(BaseModel):
-    """Optional request body for POST /api/sessions — captures pre-session confidence."""
+    """Optional request body for POST /api/sessions — captures pre-session confidence and scenario type."""
     pre_confidence: float | None = Field(
         default=None, ge=0, le=10,
         description="Self-reported confidence BEFORE starting (0–10).",
+    )
+    scenario_type: str | None = Field(
+        default=None,
+        description="Scenario type: 'worst_case' or 'best_case'.",
     )
 
 
@@ -151,6 +155,10 @@ class CompleteSessionRequest(BaseModel):
     post_cognitive_load: float | None = Field(
         default=None, ge=0, le=10,
         description="Self-reported cognitive load AFTER session (0–10).",
+    )
+    transition_reflection: str | None = Field(
+        default=None,
+        description="User reflection when transitioning between worst-case and best-case.",
     )
 
 

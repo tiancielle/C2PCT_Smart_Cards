@@ -123,7 +123,24 @@
     "validation": "Please write your answer and rate the card before continuing.",
     "ask_coach": "🤖 Ask Coach / Submit",
     "getting_feedback": "Thinking...",
-    "coach_feedback": "Coach Feedback:"
+    "coach_feedback": "Coach Feedback:",
+    "phase_instruction_understand": "Read the card and identify what the real problem is. Focus on context, needs and constraints.",
+    "phase_instruction_decompose": "Break the problem into smaller, manageable sub-problems. Identify each part clearly.",
+    "phase_instruction_structure": "Plan your reasoning strategy. How will you approach each part?",
+    "phase_instruction_transfer_generalize": "Find analogies from other domains. Can a known solution apply here?",
+    "phase_instruction_communicate": "Express and represent your solution clearly. How would you explain it?",
+    "phase_instruction_evaluate_improve": "Test your solution against edge cases. What can be improved?",
+    "phase_instruction_metacognition": "Reflect on your own thinking process. What strategies worked best?",
+    "transition_title": "Worst-Case Scenario Completed",
+    "transition_desc": "You just designed a deliberately bad or exclusive solution. Take a moment to reflect: why was this solution bad? What mistakes did it highlight?",
+    "transition_placeholder": "Why was this solution bad? What can we learn from it...",
+    "start_round_2": "Start Round 2: The Ideal Scenario",
+    "pre_eval_title": "Before we begin",
+    "current_goal_label": "Current Goal:",
+    "pre_eval_goal_worst": "Design the WORST possible or deliberately exclusive solution.",
+    "pre_eval_goal_best": "Design the BEST possible ideal solution, learning from previous mistakes.",
+    "pre_eval_confidence": "On a scale of 0 to 10, what is your confidence level in tackling this challenge?",
+    "start_session_btn": "Start Session"
   },
   "complete": {
     "title": "Session Complete",
@@ -153,7 +170,15 @@
     "send": "Send",
     "shared_answer": "Collective Answer",
     "draw_card": "Draw Next Card",
-    "finish": "Summarize Workshop"
+    "finish": "Summarize Workshop",
+    "finish_phase_btn": "Finish Phase",
+    "justification_title": "Phase Justification",
+    "justification_placeholder": "Why is this sequence of cards logical?",
+    "submit_vote_btn": "Submit for Voting",
+    "accept_btn": "Accept",
+    "reject_btn": "Reject",
+    "waiting_votes": "Waiting for peers to vote...",
+    "vote_rejected": "The justification was rejected. Please revise."
   },
   "admin": {
     "title": "Scientific Dashboard",
@@ -166,6 +191,12 @@
     "export_pdf": "Export PDF",
     "demographics": "Demographics",
     "phase_analysis": "Phase Analysis",
+    "avg_time_sec": "Avg Time (s)",
+    "avg_rating": "Avg Rating",
+    "confidence_delta": "Avg Confidence Delta",
+    "cognitive_insights": "Cognitive Insights (AI)",
+    "event_type": "Type",
+    "confidence_score": "Confidence",
     "loading": "Loading data..."
   }
 }

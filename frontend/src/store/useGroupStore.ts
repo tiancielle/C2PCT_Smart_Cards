@@ -21,6 +21,12 @@ interface GroupState {
   chatMessages: ChatMessage[]
   sharedAnswer: string
   
+  // Voting & Justification State
+  groupPhaseState: 'answering' | 'justifying' | 'voting'
+  groupJustificationText: string
+  groupVotes: Record<string, 'accept' | 'reject'>
+  
+  
   // Actions
   connect: (workshopId: string, token: string) => void
   disconnect: () => void
@@ -31,6 +37,9 @@ interface GroupState {
   
   // Updaters (for local UI binding)
   setSharedAnswer: (answer: string) => void
+  setGroupPhaseState: (state: 'answering' | 'justifying' | 'voting') => void
+  setGroupJustificationText: (text: string) => void
+  setGroupVotes: (votes: Record<string, 'accept' | 'reject'>) => void
 }
 
 export const useGroupStore = create<GroupState>((set, get) => ({
@@ -42,6 +51,9 @@ export const useGroupStore = create<GroupState>((set, get) => ({
   participants: [],
   chatMessages: [],
   sharedAnswer: '',
+  groupPhaseState: 'answering',
+  groupJustificationText: '',
+  groupVotes: {},
   
   connect: (workshopId: string, token: string) => {
     // Prevent multiple connections
@@ -85,7 +97,17 @@ export const useGroupStore = create<GroupState>((set, get) => ({
     if (socket) {
       socket.close()
     }
-    set({ socket: null, isConnected: false, groupId: null, participants: [], chatMessages: [], sharedAnswer: '' })
+    set({ 
+      socket: null, 
+      isConnected: false, 
+      groupId: null, 
+      participants: [], 
+      chatMessages: [], 
+      sharedAnswer: '',
+      groupPhaseState: 'answering',
+      groupJustificationText: '',
+      groupVotes: {}
+    })
   },
   
   sendMessage: (action: string, payload: any = {}) => {
@@ -101,12 +123,26 @@ export const useGroupStore = create<GroupState>((set, get) => ({
     // To keep it simple, we send the raw keystrokes over WS.
     get().sendMessage('update_answer', { answer })
   },
+
+  setGroupPhaseState: (state) => set({ groupPhaseState: state }),
+  
+  setGroupJustificationText: (text) => {
+    set({ groupJustificationText: text })
+    get().sendMessage('update_justification', { text })
+  },
+  
+  setGroupVotes: (votes) => set({ groupVotes: votes }),
   
   _handleMessage: (msg: any) => {
     const { participants, chatMessages, clientId } = get()
     
     // Don't process our own broadcasted answer updates to prevent cursor jumping
     if (msg.action === 'update_answer' && msg.sender_id === clientId) {
+      return
+    }
+    
+    // Don't process our own justification updates
+    if (msg.action === 'update_justification' && msg.sender_id === clientId) {
       return
     }
 
@@ -143,7 +179,31 @@ export const useGroupStore = create<GroupState>((set, get) => ({
         break
         
       case 'next_phase':
+        set({ groupPhaseState: 'answering', groupJustificationText: '', groupVotes: {} })
         window.dispatchEvent(new CustomEvent('group_next_phase', { detail: msg }))
+        break
+
+      // Justification & Voting
+      case 'start_justification':
+        set({ groupPhaseState: 'justifying', groupJustificationText: '', groupVotes: {} })
+        break
+        
+      case 'update_justification':
+        set({ groupJustificationText: msg.text })
+        break
+        
+      case 'start_voting':
+        set({ groupPhaseState: 'voting' })
+        break
+        
+      case 'submit_vote':
+        set(state => ({
+          groupVotes: { ...state.groupVotes, [msg.sender_id]: msg.vote }
+        }))
+        break
+        
+      case 'reject_justification':
+        set({ groupPhaseState: 'justifying', groupVotes: {} })
         break
     }
   }

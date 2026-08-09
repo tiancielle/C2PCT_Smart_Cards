@@ -44,7 +44,7 @@ services:
     env_file:
       - ./backend/.env
     environment:
-      DATABASE_URL: ${DATABASE_URL}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-c2pct_user}:${POSTGRES_PASSWORD:-c2pct_password}@db:5432/${POSTGRES_DB:-c2pct_db}
       REDIS_URL: redis://redis:6379/0
       ALLOWED_ORIGINS_STR: "http://localhost:3000"
     ports:

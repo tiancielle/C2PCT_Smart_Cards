@@ -15,8 +15,11 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 
 // ─── Sessions ─────────────────────────────────────────────────────────────────
 
-export async function createSession(preConfidence?: number): Promise<SessionCreateResponse> {
-  const body = preConfidence !== undefined ? { pre_confidence: preConfidence } : {}
+export async function createSession(preConfidence?: number, scenarioType?: 'worst_case' | 'best_case'): Promise<SessionCreateResponse> {
+  const body: any = {}
+  if (preConfidence !== undefined) body.pre_confidence = preConfidence
+  if (scenarioType !== undefined) body.scenario_type = scenarioType
+  
   const res = await fetch(`${API_URL}/api/sessions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -36,6 +39,7 @@ export async function completeSession(
     post_confidence: number | null
     post_satisfaction: number | null
     post_cognitive_load: number | null
+    transition_reflection?: string | null
   }
 ): Promise<CompleteSessionResponse> {
   const payload = {

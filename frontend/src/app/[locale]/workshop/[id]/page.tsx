@@ -18,16 +18,21 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
   const [inviteEmail, setInviteEmail] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [isHydrated, setIsHydrated] = useState(false)
 
   useEffect(() => {
-    if (!isAuthenticated) {
+    setIsHydrated(true)
+  }, [])
+
+  useEffect(() => {
+    if (isHydrated && !isAuthenticated) {
       router.replace(`/${locale}/login`)
       return
     }
-    if (token) {
+    if (isHydrated && token) {
       loadData()
     }
-  }, [isAuthenticated, token, workshopId])
+  }, [isHydrated, isAuthenticated, token, workshopId])
 
   async function loadData() {
     try {
@@ -66,7 +71,7 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
     }
   }
 
-  if (loading) return <div className="min-h-screen flex items-center justify-center">Loading...</div>
+  if (!isHydrated || loading) return <div className="min-h-screen flex items-center justify-center">Loading...</div>
   if (error || !workshop) return <div className="min-h-screen flex items-center justify-center text-red-500">{error || "Workshop not found"}</div>
 
   const isAdmin = user?.id === workshop.admin_id

@@ -123,7 +123,24 @@
     "validation": "الرجاء كتابة إجابتك وتقييم البطاقة قبل المتابعة.",
     "ask_coach": "🤖 اطلب من المدرب / إرسال",
     "getting_feedback": "يفكر...",
-    "coach_feedback": "تعليق المدرب:"
+    "coach_feedback": "تعليق المدرب:",
+    "phase_instruction_understand": "اقرأ البطاقة وحدد ما هي المشكلة الحقيقية. ركز على السياق والاحتياجات والقيود.",
+    "phase_instruction_decompose": "قسّم المشكلة إلى مشاكل فرعية أصغر وأكثر قابلية للإدارة. حدد كل جزء بوضوح.",
+    "phase_instruction_structure": "خطط لاستراتيجية تفكيرك. كيف ستتناول كل جزء؟",
+    "phase_instruction_transfer_generalize": "ابحث عن تشابهات من مجالات أخرى. هل يمكن تطبيق حل معروف هنا؟",
+    "phase_instruction_communicate": "عبّر عن حلك وقدمه بوضوح. كيف ستشرحه؟",
+    "phase_instruction_evaluate_improve": "اختبر حلك مقابل الحالات الحدية. ما الذي يمكن تحسينه؟",
+    "phase_instruction_metacognition": "تأمل في عملية تفكيرك الخاصة. ما الاستراتيجيات التي نجحت أكثر؟",
+    "transition_title": "اكتمل أسوأ سيناريو",
+    "transition_desc": "لقد صممت للتو حلاً سيئًا أو حصريًا عن عمد. خذ لحظة للتأمل: لماذا كان هذا الحل سيئًا؟ ما الأخطاء التي أبرزها؟",
+    "transition_placeholder": "لماذا كان هذا الحل سيئًا؟ ماذا يمكننا أن نتعلم منه...",
+    "start_round_2": "ابدأ الجولة 2: السيناريو المثالي",
+    "pre_eval_title": "قبل أن نبدأ",
+    "current_goal_label": "الهدف الحالي:",
+    "pre_eval_goal_worst": "صمم أسوأ حل ممكن أو حل حصري متعمد.",
+    "pre_eval_goal_best": "صمم أفضل حل مثالي ممكن، مستفيدًا من أخطاء الجولة السابقة.",
+    "pre_eval_confidence": "على مقياس من 0 إلى 10، ما هو مستوى ثقتك في مواجهة هذا التحدي؟",
+    "start_session_btn": "ابدأ الجلسة"
   },
   "complete": {
     "title": "اكتملت الجلسة",
@@ -153,7 +170,15 @@
     "send": "إرسال",
     "shared_answer": "إجابة جماعية",
     "draw_card": "اسحب البطاقة التالية",
-    "finish": "تلخيص الورشة"
+    "finish": "تلخيص الورشة",
+    "finish_phase_btn": "إنهاء المرحلة",
+    "justification_title": "تبرير المرحلة",
+    "justification_placeholder": "لماذا يعتبر هذا التسلسل من البطاقات منطقياً؟",
+    "submit_vote_btn": "طرح للتصويت",
+    "accept_btn": "قبول",
+    "reject_btn": "رفض",
+    "waiting_votes": "في انتظار تصويت الزملاء...",
+    "vote_rejected": "تم رفض التبرير. يرجى المراجعة."
   },
   "admin": {
     "title": "لوحة القيادة العلمية",
@@ -165,7 +190,13 @@
     "export_excel": "تصدير Excel",
     "export_pdf": "تصدير PDF",
     "demographics": "التركيبة السكانية",
-    "phase_analysis": "تحليل المرحلة",
+    "phase_analysis": "تحليل حسب المرحلة",
+    "avg_time_sec": "متوسط الوقت (ث)",
+    "avg_rating": "متوسط التقييم",
+    "confidence_delta": "متوسط زيادة الثقة",
+    "cognitive_insights": "رؤى معرفية (ذكاء اصطناعي)",
+    "event_type": "النوع",
+    "confidence_score": "الثقة",
     "loading": "جاري تحميل البيانات..."
   }
 }

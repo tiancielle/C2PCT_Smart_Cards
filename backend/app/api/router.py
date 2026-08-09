@@ -58,7 +58,8 @@ def create_session(
     db: DbDep,
     body: SessionCreateRequest | None = None,
 ) -> SessionCreateResponse:
-    session = crud.create_session(db)
+    scenario_type = body.scenario_type if body else None
+    session = crud.create_session(db, scenario_type=scenario_type)
     # Store pre-session confidence if provided
     if body and body.pre_confidence is not None:
         session.pre_confidence = body.pre_confidence
@@ -126,6 +127,8 @@ def complete_session(
     payload: CompleteSessionRequest,
     db: DbDep,
 ) -> CompleteSessionResponse:
+    from app.agents.observer import run_observer
+
     session = crud.get_session(db, session_id)
 
     if session is None:
@@ -149,6 +152,8 @@ def complete_session(
         completed.post_satisfaction = payload.post_satisfaction
     if payload.post_cognitive_load is not None:
         completed.post_cognitive_load = payload.post_cognitive_load
+    if payload.transition_reflection is not None:
+        completed.transition_reflection = payload.transition_reflection
 
     # Embed phase evaluations into the card sequence JSONB as a special entry
     if payload.phase_evaluations:
@@ -163,6 +168,13 @@ def complete_session(
 
     db.commit()
 
+    # Run the cognitive observer to extract scientific insights
+    try:
+        run_observer(completed.id, db)
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).error(f"Failed to run observer for session {completed.id}: {e}")
+
     return CompleteSessionResponse(
         session_id=completed.id,
         completed_at=completed.completed_at,
@@ -172,6 +184,9 @@ def complete_session(
 
 # ─── POST /api/sessions/{session_id}/coach ────────────────────────────────────
 
+import logging as _logging
+_coach_logger = _logging.getLogger(__name__)
+
 @router.post(
     "/sessions/{session_id}/coach",
     response_model=CoachResponse,
@@ -179,7 +194,9 @@ def complete_session(
     summary="Submit an interaction and get AI Cognitive Coach feedback",
     description=(
         "Saves the user's answer incrementally to the session's JSONB array, "
-        "and returns a mocked contextual tip based on the phase and answer length."
+        "then runs the LangGraph multi-agent pipeline (Facilitator → Coach/Creativity) "
+        "to generate contextual AI feedback. Falls back to rule-based feedback "
+        "if the LLM is unavailable."
     ),
 )
 def get_coaching_feedback(
@@ -203,22 +220,53 @@ def get_coaching_feedback(
     # 1. Save interaction incrementally
     crud.add_interaction(db, session, payload.interaction)
 
-    # 2. Generate Mock AI Feedback
+    # 2. Run LangGraph multi-agent pipeline
     answer = payload.interaction.user_answer or ""
     phase = payload.interaction.phase
-    word_count = len(answer.split())
+    card_question = payload.interaction.card_id  # card_id serves as context
 
-    if word_count == 0:
-        feedback = "Sometimes taking a moment to write down your thoughts can uncover hidden insights. What's the first thing that comes to mind?"
-    elif word_count < 10:
-        feedback = "Good start! Can you elaborate a bit more on that? Detail often reveals the underlying structure of the problem."
-    else:
-        if phase == CardPhaseEnum.PROBLEM_FOCUSED.value:
-            feedback = "Excellent breakdown of the problem. Are there any constraints you haven't considered yet?"
-        elif phase == CardPhaseEnum.SOLUTION_FOCUSED.value:
-            feedback = "Solid approach. How would this solution handle an unexpected edge case?"
+    try:
+        from app.agents.graph import compiled_graph
+        from langchain_core.messages import HumanMessage
+
+        initial_state = {
+            "messages": [HumanMessage(content=answer)],
+            "c2pct_phase": phase,
+            "user_answer": answer,
+            "card_question": card_question or "",
+            "selected_cards": [],
+            "session_metadata": {
+                "session_id": str(session_id),
+                "scenario_type": getattr(session, "scenario_type", "worst_case"),
+            },
+            "route_to": "",
+        }
+
+        result = compiled_graph.invoke(initial_state)
+
+        # Extract the last AI message from the result
+        messages = result.get("messages", [])
+        if messages:
+            last_msg = messages[-1]
+            feedback = getattr(last_msg, "content", str(last_msg))
         else:
-            feedback = "Great reflection. How can you apply this learning to your next challenge?"
+            feedback = "Continuez votre réflexion, vous êtes sur la bonne voie !"
+
+        _coach_logger.info(
+            f"LangGraph coach response for session {session_id} "
+            f"(routed to: {result.get('route_to', 'unknown')})"
+        )
+
+    except Exception as e:
+        _coach_logger.error(f"LangGraph pipeline error: {e}. Using fallback.")
+        # Fallback to simple rule-based feedback
+        word_count = len(answer.split())
+        if word_count == 0:
+            feedback = "Prenez un moment pour écrire vos réflexions. Même une première idée approximative peut révéler des pistes importantes."
+        elif word_count < 10:
+            feedback = "Bon début ! Essayez d'approfondir votre raisonnement. Quel aspect du problème mérite plus d'attention ?"
+        else:
+            feedback = "Bonne réflexion. Comment pourriez-vous appliquer cet apprentissage à un problème similaire ?"
 
     return CoachResponse(ai_feedback=feedback)
 

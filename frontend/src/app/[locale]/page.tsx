@@ -26,8 +26,8 @@ export default function LocaleLandingPage() {
   async function handleStart() {
     setLoading(true)
     try {
-      const session = await createSession()
-      setSession(session.session_id)
+      const session = await createSession(undefined, 'worst_case')
+      setSession(session.session_id, 'worst_case')
       router.push(`/${locale}/cards`)
     } catch {
       router.push(`/${locale}/cards`)

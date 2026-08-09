@@ -27,6 +27,16 @@ interface OverviewStats {
   sessions_by_mode: Record<string, number>
   participants_by_discipline: Record<string, number>
   participants_by_country: Record<string, number>
+  phase_stats: Record<string, { avg_time_seconds: number, avg_rating: number, count: number }>
+  confidence_delta: number
+  cognitive_insights: Array<{
+    event_type: string
+    phase: string
+    indicator_key: string
+    indicator_value: string
+    confidence: number
+    session_id: string
+  }>
 }
 
 const COLORS = ['#7c3aed', '#06b6d4', '#10b981', '#f59e0b', '#ec4899']
@@ -186,6 +196,14 @@ export default function AdminDashboardPage() {
             </p>
             <p className="text-4xl font-bold" style={{ color: '#10b981' }}>{stats.avg_session_duration_minutes}</p>
           </div>
+          <div className="p-6 rounded-3xl print-card" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
+            <p className="text-sm uppercase tracking-wider font-semibold mb-2" style={{ color: 'var(--text-muted)' }}>
+              {t('confidence_delta')}
+            </p>
+            <p className="text-4xl font-bold" style={{ color: stats.confidence_delta >= 0 ? '#3b82f6' : '#ef4444' }}>
+              {stats.confidence_delta > 0 ? '+' : ''}{stats.confidence_delta}
+            </p>
+          </div>
         </div>
 
         {/* Charts Row */}
@@ -244,6 +262,66 @@ export default function AdminDashboardPage() {
           </div>
 
         </div>
+
+        {/* Phase 5: Phase Analysis Charts */}
+        {stats.phase_stats && Object.keys(stats.phase_stats).length > 0 && (
+          <div className="mt-6 p-6 rounded-3xl print-card" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
+            <h2 className="text-lg font-semibold mb-6" style={{ color: 'var(--text-primary)' }}>
+              {t('phase_analysis')}
+            </h2>
+            <div className="h-80">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={Object.entries(stats.phase_stats).map(([name, data]) => ({ name, ...data }))} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
+                  <XAxis dataKey="name" stroke="var(--text-muted)" tick={{ fill: 'var(--text-muted)', fontSize: 12 }} />
+                  <YAxis yAxisId="left" stroke="var(--text-muted)" tick={{ fill: 'var(--text-muted)' }} label={{ value: t('avg_time_sec'), angle: -90, position: 'insideLeft', style: { fill: 'var(--text-muted)' } }} />
+                  <YAxis yAxisId="right" orientation="right" stroke="var(--text-muted)" tick={{ fill: 'var(--text-muted)' }} label={{ value: t('avg_rating'), angle: 90, position: 'insideRight', style: { fill: 'var(--text-muted)' } }} />
+                  <Tooltip
+                    cursor={{ fill: 'rgba(255,255,255,0.05)' }}
+                    contentStyle={{ background: 'var(--bg-elevated)', border: 'none', borderRadius: '12px' }}
+                  />
+                  <Legend />
+                  <Bar yAxisId="left" dataKey="avg_time_seconds" name={t('avg_time_sec')} fill="#06b6d4" radius={[4, 4, 0, 0]} />
+                  <Bar yAxisId="right" dataKey="avg_rating" name={t('avg_rating')} fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+
+        {/* Phase 5: Cognitive Insights Panel */}
+        {stats.cognitive_insights && stats.cognitive_insights.length > 0 && (
+          <div className="mt-6 p-6 rounded-3xl print-card" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
+            <h2 className="text-lg font-semibold mb-6" style={{ color: 'var(--text-primary)' }}>
+              {t('cognitive_insights')}
+            </h2>
+            <div className="space-y-4">
+              {stats.cognitive_insights.map((insight, idx) => (
+                <div key={idx} className="p-4 rounded-xl flex flex-col md:flex-row gap-4 justify-between items-start md:items-center" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                  <div>
+                    <div className="flex gap-2 items-center mb-1">
+                      <span className="px-2 py-1 text-xs font-bold rounded-md" style={{ background: 'rgba(124, 58, 237, 0.1)', color: '#7c3aed' }}>
+                        {insight.event_type}
+                      </span>
+                      <span className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
+                        Phase: {insight.phase || 'N/A'}
+                      </span>
+                    </div>
+                    <p className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>{insight.indicator_key}</p>
+                    <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>{insight.indicator_value}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-xs uppercase font-bold" style={{ color: 'var(--text-muted)' }}>{t('confidence_score')}</p>
+                    <p className="text-lg font-bold" style={{ color: insight.confidence >= 0.8 ? '#10b981' : '#f59e0b' }}>
+                      {Math.round(insight.confidence * 100)}%
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
       </div>
     </div>
   )

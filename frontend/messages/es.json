@@ -123,7 +123,24 @@
     "validation": "Por favor escribe tu respuesta y valora la tarjeta antes de continuar.",
     "ask_coach": "🤖 Preguntar al Entrenador / Enviar",
     "getting_feedback": "Pensando...",
-    "coach_feedback": "Comentario del Entrenador:"
+    "coach_feedback": "Comentario del Entrenador:",
+    "phase_instruction_understand": "Lee la carta e identifica cuál es el verdadero problema. Concéntrate en el contexto, las necesidades y las restricciones.",
+    "phase_instruction_decompose": "Divide el problema en subproblemas más pequeños y manejables. Identifica cada parte claramente.",
+    "phase_instruction_structure": "Planifica tu estrategia de razonamiento. ¿Cómo abordarás cada parte?",
+    "phase_instruction_transfer_generalize": "Encuentra analogías de otros dominios. ¿Puede aplicarse aquí una solución conocida?",
+    "phase_instruction_communicate": "Expresa y representa tu solución claramente. ¿Cómo la explicarías?",
+    "phase_instruction_evaluate_improve": "Prueba tu solución contra casos límite. ¿Qué se puede mejorar?",
+    "phase_instruction_metacognition": "Reflexiona sobre tu propio proceso de pensamiento. ¿Qué estrategias funcionaron mejor?",
+    "transition_title": "Peor Escenario Completado",
+    "transition_desc": "Acabas de diseñar una solución deliberadamente mala o exclusiva. Tómate un momento para reflexionar: ¿por qué fue mala esta solución? ¿Qué errores destacó?",
+    "transition_placeholder": "¿Por qué fue mala esta solución? ¿Qué podemos aprender de ella...",
+    "start_round_2": "Comenzar la Ronda 2: El Escenario Ideal",
+    "pre_eval_title": "Antes de comenzar",
+    "current_goal_label": "Objetivo actual:",
+    "pre_eval_goal_worst": "Diseña la PEOR solución posible o deliberadamente exclusiva.",
+    "pre_eval_goal_best": "Diseña la MEJOR solución posible (el Escenario Ideal), aprendiendo de los errores previos.",
+    "pre_eval_confidence": "En una escala de 0 a 10, ¿cuál es tu nivel de confianza para abordar este desafío?",
+    "start_session_btn": "Iniciar Sesión"
   },
   "complete": {
     "title": "Sesión completada",
@@ -153,7 +170,15 @@
     "send": "Enviar",
     "shared_answer": "Respuesta Colectiva",
     "draw_card": "Sacar Siguiente Carta",
-    "finish": "Resumir Taller"
+    "finish": "Resumir Taller",
+    "finish_phase_btn": "Terminar Fase",
+    "justification_title": "Justificación de Fase",
+    "justification_placeholder": "¿Por qué esta secuencia de cartas es lógica?",
+    "submit_vote_btn": "Someter a Votación",
+    "accept_btn": "Aceptar",
+    "reject_btn": "Rechazar",
+    "waiting_votes": "Esperando los votos de los compañeros...",
+    "vote_rejected": "La justificación fue rechazada. Por favor revise."
   },
   "admin": {
     "title": "Panel Científico",
@@ -166,6 +191,12 @@
     "export_pdf": "Exportar PDF",
     "demographics": "Demografía",
     "phase_analysis": "Análisis por Fase",
+    "avg_time_sec": "Tiempo medio (s)",
+    "avg_rating": "Calificación media",
+    "confidence_delta": "Aumento de confianza medio",
+    "cognitive_insights": "Observaciones Cognitivas (IA)",
+    "event_type": "Tipo",
+    "confidence_score": "Confianza",
     "loading": "Cargando datos..."
   }
 }

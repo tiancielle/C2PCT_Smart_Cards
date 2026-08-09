@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import { AnimatePresence, motion } from 'framer-motion'
-import { fetchCards, submitToCoach } from '@/lib/api'
+import { fetchCards, submitToCoach, completeSession, createSession } from '@/lib/api'
 import { useAudioRecorder } from '@/lib/useAudioRecorder'
 import { useAuthStore } from '@/store/useAuthStore'
 import {
@@ -81,6 +81,9 @@ export default function CardsPage() {
     currentQuestions,
     preConfidence,
     isCompleted,
+    scenarioType,
+    transitionReflection,
+    startBestCaseRound,
     setCards,
     setCurrentPhase,
     setCurrentRating,
@@ -88,6 +91,7 @@ export default function CardsPage() {
     setCurrentQuestions,
     setAiFeedback,
     setPreConfidence,
+    setTransitionReflection,
     setPhaseCardIndex,
     addPhaseEvaluation,
     addCustomCard,
@@ -107,6 +111,7 @@ export default function CardsPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [showPreEval, setShowPreEval] = useState(false)
+  const [showTransition, setShowTransition] = useState(false)
   const [tempPreConfidence, setTempPreConfidence] = useState(5)
   const [showPhaseEval, setShowPhaseEval] = useState(false)
   const [phaseDifficulty, setPhaseDifficulty] = useState(5)
@@ -114,6 +119,11 @@ export default function CardsPage() {
   const [dragging, setDragging] = useState(false)
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 })
   const [customQuestion, setCustomQuestion] = useState('')
+  const [isHydrated, setIsHydrated] = useState(false)
+
+  useEffect(() => {
+    setIsHydrated(true)
+  }, [])
 
   const timerRef = useRef(0)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -142,6 +152,7 @@ export default function CardsPage() {
   }, [])
 
   useEffect(() => {
+    if (!isHydrated) return
     if (!sessionId && !isCompleted) {
       router.replace(`/${locale}`)
       return
@@ -180,7 +191,7 @@ export default function CardsPage() {
     if (!currentCard) {
       return
     }
-    if (showPreEval || showPhaseEval) {
+    if (showPreEval || showPhaseEval || showTransition) {
       return
     }
     startTimer()
@@ -215,7 +226,7 @@ export default function CardsPage() {
     }
   }, [])
 
-  if (!sessionId || isCompleted) {
+  if (!isHydrated || !sessionId || isCompleted) {
     return null
   }
 
@@ -324,12 +335,43 @@ export default function CardsPage() {
     setCardDirection(-1)
     const result = goToNextPhase(elapsed)
 
-    if (result === 'completed') {
+    if (result === 'transition') {
+      setShowTransition(true)
+    } else if (result === 'completed') {
       useSessionStore.setState({ isCompleted: true })
       router.push(`/${locale}/complete`)
     }
     setError(null)
     setSubmitting(false)
+  }
+
+  async function handleStartBestCaseRound() {
+    if (!sessionId) return
+    setSubmitting(true)
+    try {
+      // 1. Complete the worst-case session
+      await completeSession(
+        sessionId,
+        userInteractions,
+        useSessionStore.getState().phaseEvaluations,
+        { 
+          post_confidence: null, 
+          post_satisfaction: null, 
+          post_cognitive_load: null, 
+          transition_reflection: transitionReflection 
+        }
+      )
+      // 2. Create the best-case session
+      const newSessionRes = await createSession(preConfidence ?? undefined, 'best_case')
+      // 3. Reset store and start Round 2
+      startBestCaseRound(newSessionRes.session_id)
+      setShowTransition(false)
+      setShowPreEval(true) // Show pre-eval again for round 2
+    } catch (e) {
+      setError('Failed to start Round 2. Please try again.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   function closePreEval() {
@@ -428,10 +470,18 @@ export default function CardsPage() {
         >
           <div className="mb-4 text-center text-[42px]">🏁</div>
           <h2 className="mb-3 text-center text-[28px]" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
-            Avant de commencer
+            {t('pre_eval_title', { fallback: 'Avant de commencer' })}
           </h2>
+          
+          <div className="mb-6 rounded-xl p-4 text-sm text-center leading-[1.6]" style={{ background: 'var(--cream)', border: '1px solid var(--line-soft)', color: 'var(--text-primary)' }}>
+            <strong>{t('current_goal_label', { fallback: 'Objectif actuel :' })}</strong><br />
+            {scenarioType === 'worst_case' 
+              ? t('pre_eval_goal_worst', { fallback: 'Créez la PIRE solution possible.' })
+              : t('pre_eval_goal_best', { fallback: 'Créez la MEILLEURE solution possible.' })}
+          </div>
+
           <p className="mb-8 text-center text-sm leading-[1.6]" style={{ color: 'var(--text-secondary)' }}>
-            Sur une échelle de 0 à 10, quel est votre niveau de confiance pour aborder ce défi ?
+            {t('pre_eval_confidence', { fallback: 'Sur une échelle de 0 à 10, quel est votre niveau de confiance pour aborder ce défi ?' })}
           </p>
           <div className="mb-8">
             <input
@@ -548,25 +598,115 @@ export default function CardsPage() {
         </div>
       </header>
 
+  {/* ─── 4. Transition Screen ────────────────────────────────────────────────── */}
+  {showTransition && (
+      <div className="flex flex-1 items-center justify-center p-5">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="w-full max-w-md rounded-[32px] border p-8"
+          style={{ background: 'var(--paper)', borderColor: 'var(--line-soft)', boxShadow: '0 12px 40px rgba(0,0,0,0.04)' }}
+        >
+          <div className="mb-6 flex justify-center">
+            <span className="text-4xl">🔄</span>
+          </div>
+          <h1 className="mb-3 text-center text-xl font-bold">{t('transition_title')}</h1>
+          <p className="mb-6 text-center text-[15px] leading-relaxed opacity-70">
+            {t('transition_desc')}
+          </p>
+
+          <textarea
+            value={transitionReflection || ''}
+            onChange={(e) => setTransitionReflection(e.target.value)}
+            className="mb-6 w-full resize-none rounded-xl border p-4 text-[15px] transition-all focus:outline-none"
+            rows={5}
+            placeholder={t('transition_placeholder')}
+            style={{
+              background: 'var(--cream)',
+              borderColor: 'var(--line)',
+              color: 'var(--text-primary)',
+            }}
+          />
+
+          {error && <div className="mb-4 text-center text-sm text-red-500">{error}</div>}
+
+          <button
+            onClick={handleStartBestCaseRound}
+            disabled={submitting || !transitionReflection?.trim()}
+            className="w-full rounded-2xl py-3.5 text-[15px] font-bold text-white transition-all hover:opacity-90 disabled:opacity-50"
+            style={{ background: 'var(--ink)' }}
+          >
+            {submitting ? '...' : t('start_round_2')}
+          </button>
+        </motion.div>
+      </div>
+  )}
+
+  {/* ─── Main Render ──────────────────────────────────────────────────────────── */}
+  {!showTransition && (
+    <>
+      {/* ── C2PCT Phase Progress Bar ── */}
+      <div className="sticky top-[57px] z-20 border-b" style={{ background: 'rgba(248,243,233,0.92)', backdropFilter: 'blur(8px)', borderColor: 'var(--line-soft)' }}>
+        <div className="mx-auto max-w-[1120px] px-5 py-2.5 sm:px-7">
+          <div className="flex items-center gap-1">
+            {PHASE_ORDER.map((phase, i) => {
+              const done = i < currentPhaseIndex
+              const active = i === currentPhaseIndex
+              const color = PHASE_DECK_INFO[phase].color
+              return (
+                <div key={phase} className="flex-1 flex flex-col items-center gap-1">
+                  <div
+                    className="w-full rounded-full transition-all duration-500"
+                    style={{
+                      height: active ? 6 : 4,
+                      background: done ? color : active ? color : 'var(--line)',
+                      opacity: done ? 0.7 : active ? 1 : 0.25,
+                      boxShadow: active ? `0 0 8px ${color}50` : 'none',
+                    }}
+                  />
+                  <span
+                    className="hidden sm:block text-[10px] font-bold transition-all"
+                    style={{
+                      color: done || active ? color : 'var(--ink-soft)',
+                      opacity: done || active ? 1 : 0.4,
+                    }}
+                  >
+                    {PHASE_DECK_INFO[phase].letter}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+          <div className="mt-1 text-center">
+            <span className="text-[11px] font-semibold" style={{ color: 'var(--ink-soft)' }}>
+              {currentPhaseIndex + 1} / {PHASE_ORDER.length}
+            </span>
+          </div>
+        </div>
+      </div>
+
       <main className="mx-auto w-full max-w-[1120px] flex-1 px-5 py-6 sm:px-7">
         <div className="mb-5 flex flex-wrap justify-center gap-2">
           {PHASE_ORDER.map((phase, index) => {
             const deck = PHASE_DECK_INFO[phase]
             const active = phase === currentPhase
             const done = index < currentPhaseIndex
+            const locked = index > currentPhaseIndex
 
             return (
               <button
                 key={phase}
-                onClick={() => switchPhase(phase)}
-                className="rounded-full border px-3.5 py-2 text-[12.5px] font-bold transition-transform hover:-translate-y-0.5"
+                onClick={() => !locked && switchPhase(phase)}
+                disabled={locked}
+                className="rounded-full border px-3.5 py-2 text-[12.5px] font-bold transition-transform disabled:cursor-not-allowed"
                 style={{
                   background: active ? deck.color : 'var(--paper)',
-                  color: active || done ? (active ? 'var(--cream)' : deck.color) : 'var(--ink-soft)',
+                  color: active ? 'var(--cream)' : done ? deck.color : 'var(--ink-soft)',
                   borderColor: active ? deck.color : 'var(--line)',
+                  opacity: locked ? 0.35 : 1,
                 }}
               >
-                {deck.letter} · {deck.label}
+                {done ? '✓ ' : locked ? '🔒 ' : ''}{deck.letter} · {deck.label}
               </button>
             )
           })}
@@ -578,6 +718,20 @@ export default function CardsPage() {
               {phaseInfo.letter} {phaseInfo.label}
             </span>
           </div>
+
+          {/* Phase instruction banner */}
+          <motion.div
+            key={`instr-${currentPhase}`}
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3 }}
+            className="mb-5 w-full max-w-[520px] rounded-2xl px-5 py-3 text-center"
+            style={{ background: `${phaseInfo.color}0d`, border: `1px solid ${phaseInfo.color}22` }}
+          >
+            <p className="text-[13px] leading-[1.55]" style={{ color: phaseInfo.color }}>
+              {t(`phase_instruction_${currentPhase}`)}
+            </p>
+          </motion.div>
 
           <div className="mb-4 flex w-full items-center justify-between gap-4 px-1">
             <span className="text-xs font-bold uppercase tracking-[0.08em]" style={{ color: phaseInfo.color }}>
@@ -856,6 +1010,8 @@ export default function CardsPage() {
           </div>
         </div>
       </main>
+    </>
+  )}
     </div>
   )
 }

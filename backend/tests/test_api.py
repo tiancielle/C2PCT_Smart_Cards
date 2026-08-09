@@ -63,9 +63,9 @@ class TestGetCards:
         response = client.get("/api/cards")
         assert response.status_code == 200
         body = response.json()
-        assert body["problem_focused"] == []
-        assert body["solution_focused"] == []
-        assert body["continuous_development"] == []
+        assert body["understand"] == []
+        assert body["decompose"] == []
+        assert body["structure"] == []
 
     def test_get_cards_returns_seeded_data(
         self, client: TestClient, seeded_cards
@@ -75,17 +75,17 @@ class TestGetCards:
         assert response.status_code == 200
 
         body = response.json()
-        assert len(body["problem_focused"]) == 1
-        assert len(body["solution_focused"]) == 1
-        assert len(body["continuous_development"]) == 1
+        assert len(body["understand"]) == 1
+        assert len(body["decompose"]) == 1
+        assert len(body["structure"]) == 1
 
     def test_get_cards_phase_field_values(
         self, client: TestClient, seeded_cards
     ) -> None:
         """Each card object must have the correct phase string value."""
         body = client.get("/api/cards").json()
-        pf_card = body["problem_focused"][0]
-        assert pf_card["phase"] == "problem_focused"
+        pf_card = body["understand"][0]
+        assert pf_card["phase"] == "understand"
         assert "question_text" in pf_card
         assert "id" in pf_card
 
@@ -96,12 +96,12 @@ class TestGetCards:
         from app.db.models import Card, CardPhase
 
         extra = Card(
-            phase=CardPhase.PROBLEM_FOCUSED,
+            phase=CardPhase.UNDERSTAND,
             order_in_phase=1,
             question_text="Second problem card",
         )
         first = Card(
-            phase=CardPhase.PROBLEM_FOCUSED,
+            phase=CardPhase.UNDERSTAND,
             order_in_phase=0,
             question_text="First problem card",
         )
@@ -109,7 +109,7 @@ class TestGetCards:
         db.commit()
 
         body = client.get("/api/cards").json()
-        pf = body["problem_focused"]
+        pf = body["understand"]
         assert pf[0]["order_in_phase"] < pf[1]["order_in_phase"]
 
 
@@ -121,7 +121,7 @@ def _make_interaction(card_id: str) -> dict:
     """Helper: build a valid CardInteraction payload dict."""
     return {
         "card_id": card_id,
-        "phase": "problem_focused",
+        "phase": "understand",
         "rating": "like",
         "action_taken": "next_step",
         "timestamp": datetime.now(timezone.utc).isoformat(),

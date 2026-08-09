@@ -38,3 +38,9 @@ pytest-asyncio==0.24.0
 
 # multipart form data
 python-multipart==0.0.32
+
+# LLM / Multi-Agent (Phase 4)
+langgraph>=0.4.0
+langchain-core>=0.3.0
+langchain-google-genai>=2.1.0
+langchain-ollama>=1.0.0

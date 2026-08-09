@@ -48,5 +48,15 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
 
+    # ── LLM / Multi-Agent (Phase 4) ──────────────────────────────────────────
+    # Production (Gemini)
+    GOOGLE_API_KEY: str = ""
+    LLM_MODEL: str = "gemini-2.0-flash"
+    LLM_TEMPERATURE: float = 0.7
+
+    # Development (Ollama + Gemma2)
+    OLLAMA_MODEL: str = "gemma2:2b"
+    OLLAMA_BASE_URL: str = "http://localhost:11434"
+
 
 settings = Settings()

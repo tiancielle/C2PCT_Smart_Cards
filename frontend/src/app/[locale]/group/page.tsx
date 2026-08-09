@@ -4,7 +4,7 @@ import { useEffect, useState, useRef, useCallback } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useTranslations, useLocale } from 'next-intl'
 import { AnimatePresence, motion } from 'framer-motion'
-import { fetchCards } from '@/lib/api'
+import { fetchCards, completeSession } from '@/lib/api'
 import { useGroupStore } from '@/store/useGroupStore'
 import { useAuthStore } from '@/store/useAuthStore'
 import {
@@ -44,7 +44,7 @@ export default function GroupPage() {
   // Group WS
   const {
     connect, disconnect, isConnected, participants, chatMessages,
-    sendMessage, clientId,
+    sendMessage, clientId, groupPhaseState, groupJustificationText, groupVotes, setGroupJustificationText
   } = useGroupStore()
 
   // Per-participant session store (individual card navigation)
@@ -63,7 +63,12 @@ export default function GroupPage() {
   const [workshopAdminId, setWorkshopAdminId] = useState<string | null>(null)
   const [summarizing, setSummarizing] = useState(false)
   const [summary, setSummary] = useState<string | null>(null)
+  const [isHydrated, setIsHydrated] = useState(false)
   const chatRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    setIsHydrated(true)
+  }, [])
 
   // Per-card timer
   const timerRef = useRef<number>(0)
@@ -83,6 +88,7 @@ export default function GroupPage() {
 
   // ── 1. Bootstrap: connect WS + set session + fetch workshop info ─────────────
   useEffect(() => {
+    if (!isHydrated) return
     if (!sessionId || !workshopId) { router.replace(`/${locale}/dashboard`); return }
     if (!token) { router.replace(`/${locale}/login`); return }
 
@@ -98,7 +104,7 @@ export default function GroupPage() {
       .catch(console.error)
 
     return () => { disconnect() }
-  }, [sessionId, workshopId, locale, router, token, setSession, connect, disconnect])
+  }, [isHydrated, sessionId, workshopId, locale, router, token, setSession, connect, disconnect])
 
   // ── 2. Load cards ────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -128,6 +134,44 @@ export default function GroupPage() {
   const cfg = PHASE_CONFIG[currentPhase]
   const isAdmin = !!workshopAdminId && !!user && workshopAdminId === user.id
   const isFormValid = currentAnswer.trim() !== '' && currentRating !== 'none'
+
+  // ── 5. WS Navigation Listeners ────────────────────────────────────────────────
+  useEffect(() => {
+    const handleDrawCard = () => {
+      stopTimer()
+      setAnswerSubmitted(false)
+      setCurrentAnswer('')
+      setCurrentQuestions('')
+      setCurrentRating('none')
+      goToNextCard(0, true)
+      startTimer()
+    }
+
+    const handleNextPhaseWS = () => {
+      stopTimer()
+      setAnswerSubmitted(false)
+      setCurrentAnswer('')
+      setCurrentQuestions('')
+      setCurrentRating('none')
+      const result = goToNextPhase(0, true)
+      if (result === 'completed') {
+        setAllPhasesComplete(true)
+        if (sessionId) {
+          completeSession(sessionId, useSessionStore.getState().userInteractions, []).catch(e => {
+            console.error('Failed to complete group session', e)
+          })
+        }
+      }
+      startTimer()
+    }
+
+    window.addEventListener('group_draw_card', handleDrawCard)
+    window.addEventListener('group_next_phase', handleNextPhaseWS)
+    return () => {
+      window.removeEventListener('group_draw_card', handleDrawCard)
+      window.removeEventListener('group_next_phase', handleNextPhaseWS)
+    }
+  }, [sessionId, stopTimer, startTimer, goToNextCard, goToNextPhase, setCurrentAnswer, setCurrentQuestions, setCurrentRating])
 
   // ── Handlers ─────────────────────────────────────────────────────────────────
   const handleSendChat = (e: React.FormEvent) => {
@@ -166,34 +210,47 @@ export default function GroupPage() {
   }
 
   function handleNextCard() {
-    stopTimer()
-    setAnswerSubmitted(false)
-    setCurrentAnswer('')
-    setCurrentQuestions('')
-    setCurrentRating('none')
-    goToNextCard(0)
-    startTimer()
+    sendMessage('draw_card')
   }
 
   function handleNextPhase() {
-    stopTimer()
-    setAnswerSubmitted(false)
-    setCurrentAnswer('')
-    setCurrentQuestions('')
-    setCurrentRating('none')
-    const result = goToNextPhase(0)
-    if (result === 'completed') {
-      setAllPhasesComplete(true)
+    if (phaseIndex === PHASE_ORDER.length - 1) {
+      sendMessage('next_phase')
+    } else {
+      sendMessage('start_justification')
     }
-    startTimer()
   }
+
+  function handleStartVoting() {
+    sendMessage('start_voting')
+  }
+
+  function handleVote(vote: 'accept' | 'reject') {
+    sendMessage('submit_vote', { vote })
+  }
+
+  // Voting resolution (Admin only)
+  useEffect(() => {
+    if (isAdmin && groupPhaseState === 'voting') {
+      const allVoted = participants.length === 0 || participants.every(p => groupVotes[p] !== undefined)
+      if (allVoted) {
+        const allAccepted = participants.every(p => groupVotes[p] === 'accept')
+        if (allAccepted) {
+          sendMessage('next_phase')
+        } else {
+          sendMessage('reject_justification')
+          sendMessage('chat', { content: `❌ ${t('vote_rejected')}` })
+        }
+      }
+    }
+  }, [isAdmin, groupPhaseState, groupVotes, participants, sendMessage, t])
 
   async function handleSummarize() {
     if (!sessionId || !token) return
     setSummarizing(true)
     setSummary(null)
     try {
-      const res = await fetch(`${API_URL}/api/groups/${workshopId}/summary`, {
+      const res = await fetch(`${API_URL}/api/groups/${sessionId}/summary`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       })
@@ -208,7 +265,7 @@ export default function GroupPage() {
   }
 
   // ── Render Guards ─────────────────────────────────────────────────────────────
-  if (!sessionId) return null
+  if (!isHydrated || !sessionId) return null
 
   if (loadingCards || !isConnected) {
     return (
@@ -420,7 +477,76 @@ export default function GroupPage() {
 
           {/* Answer form / submitted state */}
           <AnimatePresence mode="wait">
-            {!answerSubmitted ? (
+            {groupPhaseState === 'justifying' || groupPhaseState === 'voting' ? (
+              <motion.div
+                key="justification-view"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0 }}
+                className="mb-6 flex flex-col gap-4"
+              >
+                <div className="p-6 rounded-3xl" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                  <h3 className="text-lg font-bold mb-4" style={{ color: 'var(--text-primary)' }}>{t('justification_title')}</h3>
+                  
+                  {isAdmin ? (
+                    <div className="flex flex-col gap-3">
+                      <textarea
+                        value={groupJustificationText}
+                        onChange={(e) => setGroupJustificationText(e.target.value)}
+                        placeholder={t('justification_placeholder')}
+                        disabled={groupPhaseState === 'voting'}
+                        className="w-full p-4 rounded-2xl text-sm resize-y focus:outline-none transition-all"
+                        rows={4}
+                        style={{ background: 'var(--bg-base)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)' }}
+                      />
+                      {groupPhaseState === 'justifying' ? (
+                        <button
+                          onClick={handleStartVoting}
+                          disabled={!groupJustificationText.trim()}
+                          className="w-full py-3.5 rounded-2xl font-bold text-sm text-white transition-all disabled:opacity-50"
+                          style={{ background: `linear-gradient(135deg, ${cfg.color}dd, ${cfg.color})` }}
+                        >
+                          {t('submit_vote_btn')}
+                        </button>
+                      ) : (
+                        <div className="p-4 rounded-xl text-center text-sm font-semibold" style={{ background: 'var(--bg-base)', color: 'var(--text-muted)' }}>
+                          {t('waiting_votes')} ({Object.keys(groupVotes).length} / {participants.length})
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-4">
+                      <div className="p-4 rounded-2xl text-sm" style={{ background: 'var(--bg-base)', color: 'var(--text-primary)' }}>
+                        {groupJustificationText || <span className="opacity-50">L'administrateur rédige la justification...</span>}
+                      </div>
+                      
+                      {groupPhaseState === 'voting' && !groupVotes[clientId!] ? (
+                        <div className="flex gap-3 mt-2">
+                          <button
+                            onClick={() => handleVote('accept')}
+                            className="flex-1 py-3 rounded-xl font-bold text-sm text-white"
+                            style={{ background: '#10b981' }}
+                          >
+                            ✓ {t('accept_btn')}
+                          </button>
+                          <button
+                            onClick={() => handleVote('reject')}
+                            className="flex-1 py-3 rounded-xl font-bold text-sm text-white"
+                            style={{ background: '#ef4444' }}
+                          >
+                            ✕ {t('reject_btn')}
+                          </button>
+                        </div>
+                      ) : groupPhaseState === 'voting' && groupVotes[clientId!] ? (
+                        <div className="text-center text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
+                          Vous avez voté {groupVotes[clientId!] === 'accept' ? '👍' : '👎'}
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+            ) : !answerSubmitted ? (
               <motion.div
                 key="form"
                 initial={{ opacity: 0, y: 10 }}
@@ -542,28 +668,34 @@ export default function GroupPage() {
                   </p>
                 </div>
 
-                {/* Navigation (per-participant, independent) */}
-                <div className="flex gap-3">
-                  <button
-                    onClick={handleNextCard}
-                    className="flex-1 py-3.5 rounded-2xl font-semibold text-sm transition-all"
-                    style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-muted)', color: 'var(--text-secondary)' }}
-                  >
-                    Autre carte →
-                  </button>
-                  <button
-                    onClick={handleNextPhase}
-                    className="flex-1 py-3.5 rounded-2xl font-bold text-sm text-white transition-all"
-                    style={{
-                      background: `linear-gradient(135deg, ${cfg.color}dd, ${cfg.color})`,
-                      boxShadow: `0 4px 20px ${cfg.glow}`,
-                    }}
-                  >
-                    {phaseIndex === PHASE_ORDER.length - 1
-                      ? '🏁 Terminer'
-                      : `Phase suivante →`}
-                  </button>
-                </div>
+                {/* Navigation (Admin only) */}
+                {isAdmin ? (
+                  <div className="flex gap-3">
+                    <button
+                      onClick={handleNextCard}
+                      className="flex-1 py-3.5 rounded-2xl font-semibold text-sm transition-all"
+                      style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-muted)', color: 'var(--text-secondary)' }}
+                    >
+                      Autre carte →
+                    </button>
+                    <button
+                      onClick={handleNextPhase}
+                      className="flex-1 py-3.5 rounded-2xl font-bold text-sm text-white transition-all"
+                      style={{
+                        background: `linear-gradient(135deg, ${cfg.color}dd, ${cfg.color})`,
+                        boxShadow: `0 4px 20px ${cfg.glow}`,
+                      }}
+                    >
+                      {phaseIndex === PHASE_ORDER.length - 1
+                        ? '🏁 Terminer'
+                        : t('finish_phase_btn')}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-2xl text-center text-sm font-semibold" style={{ color: 'var(--text-muted)', background: 'var(--bg-elevated)' }}>
+                    ⏳ En attente de l'administrateur pour passer à l'étape suivante...
+                  </div>
+                )}
               </motion.div>
             )}
           </AnimatePresence>

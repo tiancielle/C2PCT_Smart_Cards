@@ -31,19 +31,24 @@ export default function DashboardPage() {
   const [invitations, setInvitations] = useState<any[]>([])
   const [isCreating, setIsCreating] = useState(false)
   const [newWorkshopName, setNewWorkshopName] = useState('')
+  const [isHydrated, setIsHydrated] = useState(false)
+
+  useEffect(() => {
+    setIsHydrated(true)
+  }, [])
 
   // Redirect to login if not authenticated
   useEffect(() => {
-    if (!isAuthenticated || !user) {
+    if (isHydrated && (!isAuthenticated || !user)) {
       router.replace(`/${locale}/login`)
     }
-  }, [isAuthenticated, user, locale, router])
+  }, [isHydrated, isAuthenticated, user, locale, router])
 
   useEffect(() => {
-    if (isAuthenticated && token) {
+    if (isHydrated && isAuthenticated && token) {
       loadWorkshops()
     }
-  }, [isAuthenticated, token])
+  }, [isHydrated, isAuthenticated, token])
 
   async function loadWorkshops() {
     if (!token) return
@@ -90,7 +95,7 @@ export default function DashboardPage() {
     }
   }
 
-  if (!isAuthenticated || !user) return null
+  if (!isHydrated || !isAuthenticated || !user) return null
 
   // Group past interactions into pseudo-sessions for display
   const completedCount = userInteractions.length
@@ -99,8 +104,8 @@ export default function DashboardPage() {
   async function handleStartSession() {
     reset()
     try {
-      const session = await createSession()
-      setSession(session.session_id)
+      const session = await createSession(undefined, 'worst_case')
+      setSession(session.session_id, 'worst_case')
       router.push(`/${locale}/cards`)
     } catch {
       router.push(`/${locale}/cards`)
@@ -119,9 +124,6 @@ export default function DashboardPage() {
   ]
 
   const challenges = [
-    { key: 'problem_focused', phase: 'Problem-Focused', icon: '🔍', color: '#f59e0b', description: 'Understand and frame the problem deeply before jumping to solutions.' },
-    { key: 'solution_focused', phase: 'Solution-Focused', icon: '⚡', color: '#06b6d4', description: 'Explore, decompose, and design your approach systematically.' },
-    { key: 'continuous_development', phase: 'Continuous Development', icon: '🌱', color: '#10b981', description: 'Reflect, iterate, and improve your thinking over time.' },
     { key: 'understand', phase: 'Understand', icon: '🧐', color: '#8b5cf6', description: 'Gain a deep understanding of the problem and its context.' },
     { key: 'decompose', phase: 'Decompose', icon: '🧩', color: '#f97316', description: 'Break down complex problems into manageable parts.' },
     { key: 'structure', phase: 'Structure', icon: '🏗️', color: '#3b82f6', description: 'Organize your thoughts and solutions in a clear structure.' },

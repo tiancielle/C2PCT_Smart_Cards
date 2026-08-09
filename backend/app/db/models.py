@@ -112,6 +112,12 @@ class SessionStatus(str, enum.Enum):
     COMPLETED = "completed"
 
 
+class ScenarioType(str, enum.Enum):
+    """Scenario type for the Worst-Case / Best-Case workflow."""
+    WORST_CASE = "worst_case"
+    BEST_CASE = "best_case"
+
+
 # ─── Card Model ───────────────────────────────────────────────────────────────
 
 class Card(Base):
@@ -408,6 +414,18 @@ class Session(Base):
         default=SessionStatus.ACTIVE.value,
         comment="Lifecycle status: 'active' or 'completed'.",
     )
+    scenario_type: Mapped[str | None] = mapped_column(
+        String(32),
+        nullable=True,
+        default=None,
+        comment="Scenario type: 'worst_case' or 'best_case' (null for standard sessions).",
+    )
+    transition_reflection: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        default=None,
+        comment="User reflection between worst-case and best-case rounds.",
+    )
     # ── Original Phase 1 columns ──────────────────────────────────────────────
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -464,6 +482,9 @@ class Session(Base):
     )
     audio_recordings: Mapped[list["AudioRecording"]] = relationship(
         "AudioRecording", back_populates="session", cascade="all, delete-orphan"
+    )
+    cognitive_events: Mapped[list["CognitiveEvent"]] = relationship(
+        "CognitiveEvent", back_populates="session", cascade="all, delete-orphan"
     )
 
     def __repr__(self) -> str:
@@ -566,3 +587,63 @@ class AudioRecording(Base):
 
     def __repr__(self) -> str:
         return f"<AudioRecording id={self.id} session={self.session_id} status={self.status}>"
+
+
+# ─── CognitiveEvent Model (Phase 5 — Observer Agent) ─────────────────────────
+
+class CognitiveEvent(Base):
+    """
+    Structured cognitive indicators extracted by the Observer Agent.
+    These are never shown to the user — they feed the scientific dashboard.
+    """
+
+    __tablename__ = "cognitive_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        primary_key=True,
+        default=uuid.uuid4,
+        nullable=False,
+    )
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        ForeignKey("sessions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+        comment="Session this event was extracted from.",
+    )
+    event_type: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        comment="Type: strategy_detected, bias_detected, stagnation, breakthrough.",
+    )
+    phase: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+        comment="C2PCT phase where the event occurred.",
+    )
+    indicator_key: Mapped[str] = mapped_column(
+        String(128),
+        nullable=False,
+        comment="Machine-readable key: e.g. guess_and_test, confirmation_bias.",
+    )
+    indicator_value: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        comment="Human-readable description of the finding.",
+    )
+    confidence: Mapped[float] = mapped_column(
+        nullable=False,
+        default=0.5,
+        comment="Observer's confidence in this detection (0.0–1.0).",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    session: Mapped["Session"] = relationship("Session", back_populates="cognitive_events")
+
+    def __repr__(self) -> str:
+        return f"<CognitiveEvent id={self.id} type={self.event_type} key={self.indicator_key}>"

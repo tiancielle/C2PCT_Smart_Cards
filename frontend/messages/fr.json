@@ -123,7 +123,24 @@
     "validation": "Veuillez écrire votre réponse et évaluer la carte avant de continuer.",
     "ask_coach": "🤖 Demander au Coach / Soumettre",
     "getting_feedback": "Réflexion en cours...",
-    "coach_feedback": "Retour du Coach :"
+    "coach_feedback": "Retour du Coach :",
+    "phase_instruction_understand": "Lisez la carte et identifiez le vrai problème. Concentrez-vous sur le contexte, les besoins et les contraintes.",
+    "phase_instruction_decompose": "Décomposez le problème en sous-problèmes plus petits et gérables. Identifiez chaque partie clairement.",
+    "phase_instruction_structure": "Planifiez votre stratégie de raisonnement. Comment allez-vous aborder chaque partie ?",
+    "phase_instruction_transfer_generalize": "Trouvez des analogies dans d'autres domaines. Une solution connue peut-elle s'appliquer ici ?",
+    "phase_instruction_communicate": "Exprimez et représentez votre solution clairement. Comment l'expliqueriez-vous ?",
+    "phase_instruction_evaluate_improve": "Testez votre solution contre des cas limites. Que peut-on améliorer ?",
+    "phase_instruction_metacognition": "Réfléchissez à votre propre processus de pensée. Quelles stratégies ont le mieux fonctionné ?",
+    "transition_title": "Pire Scénario Terminé",
+    "transition_desc": "Vous venez de concevoir une solution délibérément mauvaise ou exclusive. Prenez un moment pour réfléchir : pourquoi cette solution était-elle mauvaise ? Quelles erreurs a-t-elle mises en évidence ?",
+    "transition_placeholder": "Pourquoi cette solution était-elle mauvaise ? Que pouvons-nous en apprendre...",
+    "start_round_2": "Commencer le Round 2 : Le Scénario Idéal",
+    "pre_eval_title": "Avant de commencer",
+    "current_goal_label": "Objectif actuel :",
+    "pre_eval_goal_worst": "Créez la PIRE solution possible ou une solution délibérément exclusive.",
+    "pre_eval_goal_best": "Créez la MEILLEURE solution possible (le Scénario Idéal), en apprenant des erreurs précédentes.",
+    "pre_eval_confidence": "Sur une échelle de 0 à 10, quel est votre niveau de confiance pour aborder ce défi ?",
+    "start_session_btn": "Démarrer la session"
   },
   "complete": {
     "title": "Session terminée",
@@ -153,7 +170,15 @@
     "send": "Envoyer",
     "shared_answer": "Réponse Collective",
     "draw_card": "Tirer la Carte Suivante",
-    "finish": "Synthèse de l\"Atelier"
+    "finish": "Synthèse de l\"Atelier",
+    "finish_phase_btn": "Terminer la Phase",
+    "justification_title": "Justification de Phase",
+    "justification_placeholder": "Pourquoi cette séquence de cartes est-elle logique ?",
+    "submit_vote_btn": "Soumettre au Vote",
+    "accept_btn": "Accepter",
+    "reject_btn": "Refuser",
+    "waiting_votes": "En attente des votes des pairs...",
+    "vote_rejected": "La justification a été refusée. Veuillez corriger."
   },
   "admin": {
     "title": "Tableau de Bord Scientifique",
@@ -166,6 +191,12 @@
     "export_pdf": "Exporter PDF",
     "demographics": "Démographie",
     "phase_analysis": "Analyse par Phase",
+    "avg_time_sec": "Temps moyen (s)",
+    "avg_rating": "Note moyenne",
+    "confidence_delta": "Gain de confiance moyen",
+    "cognitive_insights": "Observations Cognitives (IA)",
+    "event_type": "Type",
+    "confidence_score": "Confiance",
     "loading": "Chargement des données..."
   }
 }
