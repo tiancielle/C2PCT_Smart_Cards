@@ -207,6 +207,20 @@ class CardOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class CardCreate(BaseModel):
+    """Payload for creating a new card via POST /api/cards."""
+    phase: CardPhaseEnum
+    question_text: str
+    order_in_phase: int = 0
+
+
+class CardUpdate(BaseModel):
+    """Payload for updating an existing card via PUT /api/cards/{id}."""
+    phase: CardPhaseEnum | None = None
+    question_text: str | None = None
+    order_in_phase: int | None = None
+
+
 class CardsGroupedByPhase(BaseModel):
     """Response shape for GET /api/cards — cards pre-grouped by phase."""
 

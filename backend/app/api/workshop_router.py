@@ -6,8 +6,9 @@ from typing import List
 
 from app.db.database import get_db
 from app.db.models import User, Workshop, WorkshopParticipant, WorkshopInvitation, Session as GameSession, SessionMode
+from app.db import crud_workshop
 from app.api.deps import get_current_user
-from app.schemas.workshop import WorkshopCreate, WorkshopResponse, WorkshopInviteCreate, WorkshopParticipantResponse
+from app.schemas.workshop import WorkshopCreate, WorkshopUpdate, WorkshopResponse, WorkshopInviteCreate, WorkshopParticipantResponse
 
 router = APIRouter(prefix="/workshops", tags=["Workshops"])
 
@@ -69,6 +70,41 @@ def get_workshop(
     """Get a specific workshop if the user is a participant."""
     check_membership(db, workshop_id, current_user.id)
     return get_workshop_with_relationships(db, workshop_id)
+
+
+@router.put("/{workshop_id}", response_model=WorkshopResponse)
+def update_workshop(
+    workshop_id: uuid.UUID,
+    workshop_in: WorkshopUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Update a workshop's details. Only the admin can update."""
+    workshop = crud_workshop.get_workshop(db, workshop_id)
+    if not workshop:
+        raise HTTPException(status_code=404, detail="Workshop not found")
+    if workshop.admin_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Only the workshop admin can update it")
+    
+    crud_workshop.update_workshop(db, workshop, workshop_in)
+    return get_workshop_with_relationships(db, workshop_id)
+
+
+@router.delete("/{workshop_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_workshop(
+    workshop_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Delete a workshop. Only the admin can delete."""
+    workshop = crud_workshop.get_workshop(db, workshop_id)
+    if not workshop:
+        raise HTTPException(status_code=404, detail="Workshop not found")
+    if workshop.admin_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Only the workshop admin can delete it")
+    
+    crud_workshop.delete_workshop(db, workshop)
+    return None
 
 
 @router.post("/{workshop_id}/invite", response_model=WorkshopResponse)

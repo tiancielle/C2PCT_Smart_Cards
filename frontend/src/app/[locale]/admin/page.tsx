@@ -130,13 +130,28 @@ export default function AdminDashboardPage() {
       <div className="max-w-6xl mx-auto">
         <header className="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 gap-4">
           <div>
-            <button
-              onClick={() => router.push(`/${locale}/dashboard`)}
-              className="text-sm flex items-center gap-1.5 mb-4 transition-opacity hover:opacity-70 no-print"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              {tNav('back')}
-            </button>
+            <div className="flex items-center gap-4 mb-4 no-print">
+              <button
+                onClick={() => router.push(`/${locale}/dashboard`)}
+                className="text-sm flex items-center gap-1.5 transition-opacity hover:opacity-70"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {tNav('back')}
+              </button>
+              <div className="h-4 w-px bg-[var(--border-subtle)]" />
+              <button
+                onClick={() => router.push(`/${locale}/admin/cards`)}
+                className="text-sm font-semibold transition-opacity hover:opacity-70 text-blue-500"
+              >
+                Gérer les cartes
+              </button>
+              <button
+                onClick={() => router.push(`/${locale}/admin/workshops`)}
+                className="text-sm font-semibold transition-opacity hover:opacity-70 text-blue-500"
+              >
+                Gérer les ateliers
+              </button>
+            </div>
             <h1 className="text-3xl font-bold mb-2" style={{ color: 'var(--text-primary)' }}>
               {t('title')}
             </h1>

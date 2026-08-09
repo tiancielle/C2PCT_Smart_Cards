@@ -8,6 +8,9 @@ class WorkshopBase(BaseModel):
 class WorkshopCreate(WorkshopBase):
     pass
 
+class WorkshopUpdate(BaseModel):
+    nom: str | None = None
+
 class WorkshopParticipantResponse(BaseModel):
     user_id: UUID
     email: str

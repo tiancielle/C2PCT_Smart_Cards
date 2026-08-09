@@ -21,7 +21,7 @@ from sqlalchemy import select
 
 from app.db.database import get_db
 from app.db.models import Card, CardPhase
-from app.db import crud
+from app.db import crud, crud_card
 from app.schemas.session import (
     SessionCreateRequest,
     SessionCreateResponse,
@@ -33,6 +33,8 @@ from app.schemas.session import (
     CardOut,
     CardsGroupedByPhase,
     CardPhaseEnum,
+    CardCreate,
+    CardUpdate,
 )
 from app.schemas.ai import CoachRequest, CoachResponse
 
@@ -107,6 +109,41 @@ def get_cards(db: DbDep) -> CardsGroupedByPhase:
             phase_list.append(card_out)
 
     return grouped
+
+
+@router.post(
+    "/cards",
+    response_model=CardOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a new card",
+)
+def create_card(card_in: CardCreate, db: DbDep) -> CardOut:
+    return crud_card.create_card(db, card_in)
+
+
+@router.put(
+    "/cards/{card_id}",
+    response_model=CardOut,
+    summary="Update an existing card",
+)
+def update_card(card_id: uuid.UUID, card_in: CardUpdate, db: DbDep) -> CardOut:
+    card = crud_card.get_card(db, card_id)
+    if not card:
+        raise HTTPException(status_code=404, detail="Card not found")
+    return crud_card.update_card(db, card, card_in)
+
+
+@router.delete(
+    "/cards/{card_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a card",
+)
+def delete_card(card_id: uuid.UUID, db: DbDep):
+    card = crud_card.get_card(db, card_id)
+    if not card:
+        raise HTTPException(status_code=404, detail="Card not found")
+    crud_card.delete_card(db, card)
+    return None
 
 
 # ─── POST /api/sessions/{session_id}/complete ─────────────────────────────────

@@ -313,13 +313,22 @@ export default function DashboardPage() {
                     Collaborate with your team
                   </p>
                 </div>
-                <button
-                  onClick={() => setIsCreating(!isCreating)}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-all"
-                  style={{ background: 'linear-gradient(135deg, #0891b2, #0e7490)' }}
-                >
-                  {isCreating ? 'Cancel' : '+ New Workshop'}
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => router.push(`/${locale}/admin/workshops`)}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-all"
+                    style={{ background: 'linear-gradient(135deg, #6b7280, #4b5563)' }}
+                  >
+                    Gérer
+                  </button>
+                  <button
+                    onClick={() => setIsCreating(!isCreating)}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-all"
+                    style={{ background: 'linear-gradient(135deg, #0891b2, #0e7490)' }}
+                  >
+                    {isCreating ? 'Cancel' : '+ New Workshop'}
+                  </button>
+                </div>
               </div>
 
               {isCreating && (
