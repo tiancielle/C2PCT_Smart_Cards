@@ -34,13 +34,13 @@ export default function CompletePage() {
     setIsHydrated(true)
   }, [])
 
-  // Guard: if navigated here directly without a completed session, redirect home
+  // Guard: Redirect home only if there are no interactions and session is incomplete
   useEffect(() => {
     if (!isHydrated) return
-    if (!isCompleted && !sessionId) {
+    if (!isCompleted && !sessionId && userInteractions.length === 0) {
       router.replace(`/${locale}`)
     }
-  }, [isHydrated, isCompleted, sessionId, router, locale])
+  }, [isHydrated, isCompleted, sessionId, userInteractions.length, router, locale])
 
   // Evaluation states
   const [postConf, setPostConf] = useState<number>(5)
@@ -54,15 +54,17 @@ export default function CompletePage() {
   const avgTime = totalCards > 0 ? Math.round(totalTime / totalCards) : 0
 
   async function handleSubmitEvals() {
-    if (!sessionId) return
     setSubmitting(true)
     setError(null)
     try {
-      await completeSession(sessionId, userInteractions, phaseEvaluations, {
-        post_confidence: postConf,
-        post_satisfaction: postSat,
-        post_cognitive_load: postLoad
-      })
+      // Send to API if sessionId exists (backend session); otherwise skip API call for dynamic local cards
+      if (sessionId) {
+        await completeSession(sessionId, userInteractions, phaseEvaluations, {
+          post_confidence: postConf,
+          post_satisfaction: postSat,
+          post_cognitive_load: postLoad
+        })
+      }
       setHasSubmittedEvals(true)
     } catch {
       setError('Erreur lors de la sauvegarde. Veuillez réessayer.')
@@ -78,6 +80,16 @@ export default function CompletePage() {
     } else {
       router.push(`/${locale}`)
     }
+  }
+
+  // Helper function to safely look up cards whether `cards` is an Array or Object keyed by phase
+  function findCard(cardId: string, phase: string) {
+    if (!cards) return null
+    if (Array.isArray(cards)) {
+      return cards.find((c) => c.id === cardId)
+    }
+    const phaseCards = cards[phase] ?? []
+    return phaseCards.find((c) => c.id === cardId)
   }
 
   if (!isHydrated) return null
@@ -224,8 +236,7 @@ export default function CompletePage() {
             </h2>
             <div className="flex flex-col gap-4">
               {userInteractions.map((interaction, idx) => {
-                const phaseCards = cards?.[interaction.phase] ?? []
-                const card = phaseCards.find(c => c.id === interaction.card_id)
+                const card = findCard(interaction.card_id, interaction.phase)
                 const questionText = card?.question_text ?? 'Question text not found'
                 
                 return (

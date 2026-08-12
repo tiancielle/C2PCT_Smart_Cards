@@ -255,28 +255,35 @@ export const useSessionStore = create<SessionState>()(
         return buildInteraction(currentCard, currentRating, actionTaken, timeSpentSeconds, currentAnswer, currentQuestions, aiFeedback || undefined)
       },
 
+      // store/useSessionStore.ts
+
       addCustomCard: (phase, question) => {
         const trimmedQuestion = question.trim()
-        if (!trimmedQuestion) return
+          if (!trimmedQuestion) return null
 
-        set((state) => {
-          const cards = state.cards ?? {}
-          const phaseCards = cards[phase] ?? []
-          const customCard: Card = {
-            id: `custom-${Date.now()}`,
-            phase,
-            question_text: trimmedQuestion,
-            order_in_phase: phaseCards.length,
-          }
+  let newCard: Card | null = null
 
-          return {
-            cards: {
-              ...cards,
-              [phase]: [...phaseCards, customCard],
-            },
-          }
-        })
+  set((state) => {
+    const cards = state.cards ?? {}
+    const phaseCards = cards[phase] ?? []
+    
+    newCard = {
+      id: `custom-${Date.now()}`,
+      phase,
+      question_text: trimmedQuestion,
+      order_in_phase: phaseCards.length,
+    }
+
+    return {
+      cards: {
+        ...cards,
+        [phase]: [...phaseCards, newCard],
       },
+    }
+  })
+
+  return newCard
+},
 
       // ── Navigation ────────────────────────────────────────────────────────
       goToNextCard: (timeSpentSeconds, skipInteraction = false) => {

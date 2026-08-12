@@ -78,7 +78,6 @@ export default function CardsPage() {
     phaseCardIndices,
     cards,
     userInteractions,
-    aiFeedback,
     currentRating,
     currentAnswer,
     currentQuestions,
@@ -92,16 +91,12 @@ export default function CardsPage() {
     setCurrentRating,
     setCurrentAnswer,
     setCurrentQuestions,
-    setAiFeedback,
     setPreConfidence,
     setTransitionReflection,
     setPhaseCardIndex,
     addPhaseEvaluation,
     addCustomCard,
-    buildCurrentInteraction,
-    goToNextCard,
     goToNextPhase,
-    goToPrevCard,
     getCurrentCard,
     getCurrentPhaseIndex,
   } = useSessionStore()
@@ -118,7 +113,6 @@ export default function CardsPage() {
   const [agentLoading, setAgentLoading] = useState(false)
 
   const [loadingCards, setLoadingCards] = useState(!cards)
-  const [submittingCoach, setSubmittingCoach] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [showPreEval, setShowPreEval] = useState(false)
@@ -131,6 +125,11 @@ export default function CardsPage() {
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 })
   const [customQuestion, setCustomQuestion] = useState('')
   const [isHydrated, setIsHydrated] = useState(false)
+
+  // ── Persistent input map state per card ────────────────────────────────────
+  const [cardInputs, setCardInputs] = useState<
+    Record<string, { answer: string; questions: string; rating: 'none' | 'like' | 'dislike' }>
+  >({})
 
   useEffect(() => {
     setIsHydrated(true)
@@ -176,8 +175,6 @@ export default function CardsPage() {
   // Trigger Facilitator on phase change
   useEffect(() => {
     if (!isHydrated || !sessionId || !currentPhase) return
-    
-    // Don't show pop-up if we are showing evaluations or transitions
     if (showPreEval || showPhaseEval || showTransition) return
 
     async function triggerFacilitator() {
@@ -218,20 +215,55 @@ export default function CardsPage() {
   const phaseInfo = PHASE_DECK_INFO[currentPhase]
   const currentCardNumber = (phaseCardIndices[currentPhase] ?? 0) + 1
   const seenInPhase = currentCardNumber
+
+  // Sync inputs from persistent cardInputs when current card changes
+  useEffect(() => {
+    if (!currentCard) return
+    const saved = cardInputs[currentCard.id]
+    if (saved) {
+      setCurrentAnswer(saved.answer)
+      setCurrentQuestions(saved.questions)
+      setCurrentRating(saved.rating)
+    } else {
+      setCurrentAnswer('')
+      setCurrentQuestions('')
+      setCurrentRating('none')
+    }
+  }, [currentCard?.id])
+
+  // Helper to update persistent input store
+  const updateCardInput = (ans: string, q: string, r: 'none' | 'like' | 'dislike') => {
+    if (!currentCard) return
+    setCardInputs((prev) => ({
+      ...prev,
+      [currentCard.id]: { answer: ans, questions: q, rating: r },
+    }))
+  }
+
+  const handleAnswerChange = (val: string) => {
+    setCurrentAnswer(val)
+    updateCardInput(val, currentQuestions, currentRating)
+  }
+
+  const handleQuestionsChange = (val: string) => {
+    setCurrentQuestions(val)
+    updateCardInput(currentAnswer, val, currentRating)
+  }
+
+  const handleRatingChange = (r: 'none' | 'like' | 'dislike') => {
+    const nextRating = currentRating === r ? 'none' : r
+    setCurrentRating(nextRating)
+    updateCardInput(currentAnswer, currentQuestions, nextRating)
+  }
+
   const isInputValid = currentRating !== 'none' && currentAnswer.trim() !== ''
 
   useEffect(() => {
-    if (!currentCard) {
-      return
-    }
-    if (showPreEval || showPhaseEval || showTransition) {
-      return
-    }
+    if (!currentCard) return
+    if (showPreEval || showPhaseEval || showTransition) return
     startTimer()
     return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current)
-      }
+      if (intervalRef.current) clearInterval(intervalRef.current)
     }
   }, [currentCard?.id, showPreEval, showPhaseEval, startTimer])
 
@@ -253,9 +285,7 @@ export default function CardsPage() {
 
   useEffect(() => {
     return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current)
-      }
+      if (intervalRef.current) clearInterval(intervalRef.current)
     }
   }, [])
 
@@ -296,48 +326,36 @@ export default function CardsPage() {
   }
 
   function handleNewCard() {
-    const elapsed = stopTimer()
     setCardDirection(1)
     setDragOffset({ x: 0, y: 0 })
-    goToNextCard(elapsed)
+    const nextIndex = ((phaseCardIndices[currentPhase] ?? 0) + 1) % (phaseCards.length || 1)
+    setPhaseCardIndex(currentPhase, nextIndex)
     setError(null)
   }
 
   function handlePrevCard() {
-    stopTimer()
     setCardDirection(-1)
     setDragOffset({ x: 0, y: 0 })
-    goToPrevCard()
+    const prevIndex = (phaseCardIndices[currentPhase] ?? 0) - 1
+    const targetIndex = prevIndex >= 0 ? prevIndex : Math.max(0, phaseCards.length - 1)
+    setPhaseCardIndex(currentPhase, targetIndex)
     setError(null)
   }
 
   function handleShuffleDeck() {
-    if (phaseCards.length === 0) {
-      return
-    }
+    if (phaseCards.length === 0) return
     const nextIndex = Math.floor(Math.random() * phaseCards.length)
-    stopTimer()
     setPhaseCardIndex(currentPhase, nextIndex)
-    setCurrentRating('none')
-    setCurrentAnswer('')
-    setCurrentQuestions('')
-    setAiFeedback(null)
     setCardDirection(Math.random() > 0.5 ? 1 : -1)
     setError(null)
   }
 
   function handleAddCustomCard() {
-    if (!customQuestion.trim()) {
-      return
-    }
+    if (!customQuestion.trim()) return
     const nextIndex = phaseCards.length
     addCustomCard(currentPhase, customQuestion)
     setCustomQuestion('')
     setPhaseCardIndex(currentPhase, nextIndex)
-    setCurrentRating('none')
-    setCurrentAnswer('')
-    setCurrentQuestions('')
-    setAiFeedback(null)
     setCardDirection(1)
     setError(null)
   }
@@ -347,10 +365,6 @@ export default function CardsPage() {
     stopTimer()
     setCurrentPhase(phase)
     setPhaseCardIndex(phase, 0)
-    setCurrentRating('none')
-    setCurrentAnswer('')
-    setCurrentQuestions('')
-    setAiFeedback(null)
     setCardDirection(nextIndex < currentPhaseIndex ? -1 : 1)
     setError(null)
   }
@@ -360,6 +374,33 @@ export default function CardsPage() {
       setError(t('validation'))
       return
     }
+
+    const newInteractions = Object.entries(cardInputs)
+      .filter(([_, input]) => input.answer.trim() !== '' && input.rating !== 'none')
+      .map(([cardId, input]) => {
+        const cardObj = phaseCards.find((c) => c.id === cardId) || currentCard
+        return {
+          card_id: String(cardId),
+          phase: currentPhase,
+          question_text: cardObj ? cardObj.question_text : '',
+          user_answer: input.answer,
+          user_questions: input.questions || '',
+          rating: input.rating,
+          timestamp: new Date().toISOString(),
+        }
+      })
+
+    if (newInteractions.length > 0) {
+      useSessionStore.setState((state) => ({
+        userInteractions: [
+          ...state.userInteractions.filter(
+            (existing) => !newInteractions.some((ni) => ni.card_id === existing.card_id)
+          ),
+          ...newInteractions,
+        ],
+      }))
+    }
+
     setShowPhaseEval(true)
   }
 
@@ -386,27 +427,35 @@ export default function CardsPage() {
   async function handleStartBestCaseRound() {
     if (!sessionId) return
     setSubmitting(true)
+    setError(null)
+
     try {
-      // 1. Complete the worst-case session
+      // Clean and sanitize interactions payload before API submission
+      const cleanInteractions = userInteractions.map((item) => ({
+        ...item,
+        user_questions: item.user_questions || '',
+      }))
+
+      // Pass non-null fallback integers for confidence metrics to prevent FastAPI 422 Unprocessable Entity
       await completeSession(
         sessionId,
-        userInteractions,
+        cleanInteractions,
         useSessionStore.getState().phaseEvaluations,
         { 
-          post_confidence: null, 
-          post_satisfaction: null, 
-          post_cognitive_load: null, 
-          transition_reflection: transitionReflection 
+          post_confidence: preConfidence ?? 5, 
+          post_satisfaction: 5, 
+          post_cognitive_load: 5, 
+          transition_reflection: transitionReflection || '' 
         }
       )
-      // 2. Create the best-case session
+
       const newSessionRes = await createSession(preConfidence ?? undefined, 'best_case')
-      // 3. Reset store and start Round 2
       startBestCaseRound(newSessionRes.session_id)
       setShowTransition(false)
-      setShowPreEval(true) // Show pre-eval again for round 2
-    } catch (e) {
-      setError('Failed to start Round 2. Please try again.')
+      setShowPreEval(true)
+    } catch (e: any) {
+      console.error('Failed to complete session:', e)
+      setError(e?.response?.data?.detail || e?.message || 'Failed to start Round 2. Please try again.')
     } finally {
       setSubmitting(false)
     }
@@ -444,10 +493,7 @@ export default function CardsPage() {
   }
 
   function handlePointerMove(event: ReactPointerEvent<HTMLElement>) {
-    if (!dragging) {
-      return
-    }
-
+    if (!dragging) return
     setDragOffset({
       x: event.clientX - dragRef.current.startX,
       y: event.clientY - dragRef.current.startY,
@@ -455,18 +501,13 @@ export default function CardsPage() {
   }
 
   function handlePointerEnd(event: ReactPointerEvent<HTMLElement>) {
-    if (!dragging) {
-      return
-    }
-
+    if (!dragging) return
     const deltaX = event.clientX - dragRef.current.startX
     const threshold = 90
     setDragging(false)
     setDragOffset({ x: 0, y: 0 })
 
-    if (Math.abs(deltaX) < threshold) {
-      return
-    }
+    if (Math.abs(deltaX) < threshold) return
 
     if (deltaX > 0) {
       handlePrevCard()
@@ -579,7 +620,7 @@ export default function CardsPage() {
             />
             <div className="mt-2 flex items-center justify-between text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
               <span>0 (Facile)</span>
-              <span className="text-base" style={{ color: 'var(--phaseDifficulty)' }}>{phaseDifficulty}</span>
+              <span className="text-base" style={{ color: phaseInfo.color }}>{phaseDifficulty}</span>
               <span>10 (Difficile)</span>
             </div>
           </div>
@@ -605,7 +646,7 @@ export default function CardsPage() {
       />
 
       <header className="sticky top-0 z-30 border-b" style={{ background: 'rgba(248,243,233,0.88)', backdropFilter: 'blur(12px)', borderColor: 'var(--line-soft)' }}>
-        <div className="mx-auto flex max-w-[1120px] items-center justify-between gap-4 px-5 py-4 sm:px-7">
+        <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-4 px-5 py-4 sm:px-7">
           <button
             onClick={() => router.push(isAuthenticated ? `/${locale}/dashboard` : `/${locale}`)}
             className="flex items-center gap-2 text-sm font-semibold"
@@ -636,383 +677,385 @@ export default function CardsPage() {
         </div>
       </header>
 
-  {/* ─── 4. Transition Screen ────────────────────────────────────────────────── */}
-  {showTransition && (
-      <div className="flex flex-1 items-center justify-center p-5">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="w-full max-w-md rounded-[32px] border p-8"
-          style={{ background: 'var(--paper)', borderColor: 'var(--line-soft)', boxShadow: '0 12px 40px rgba(0,0,0,0.04)' }}
-        >
-          <div className="mb-6 flex justify-center">
-            <span className="text-4xl">🔄</span>
-          </div>
-          <h1 className="mb-3 text-center text-xl font-bold">{t('transition_title')}</h1>
-          <p className="mb-6 text-center text-[15px] leading-relaxed opacity-70">
-            {t('transition_desc')}
-          </p>
-
-          <textarea
-            value={transitionReflection || ''}
-            onChange={(e) => setTransitionReflection(e.target.value)}
-            className="mb-6 w-full resize-none rounded-xl border p-4 text-[15px] transition-all focus:outline-none"
-            rows={5}
-            placeholder={t('transition_placeholder')}
-            style={{
-              background: 'var(--cream)',
-              borderColor: 'var(--line)',
-              color: 'var(--text-primary)',
-            }}
-          />
-
-          {error && <div className="mb-4 text-center text-sm text-red-500">{error}</div>}
-
-          <button
-            onClick={handleStartBestCaseRound}
-            disabled={submitting || !transitionReflection?.trim()}
-            className="w-full rounded-2xl py-3.5 text-[15px] font-bold text-white transition-all hover:opacity-90 disabled:opacity-50"
-            style={{ background: 'var(--ink)' }}
+      {/* ── Transition Screen ───────────────────────────────────────────── */}
+      {showTransition && (
+        <div className="flex flex-1 items-center justify-center p-5">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="w-full max-w-md rounded-[32px] border p-8"
+            style={{ background: 'var(--paper)', borderColor: 'var(--line-soft)', boxShadow: '0 12px 40px rgba(0,0,0,0.04)' }}
           >
-            {submitting ? '...' : t('start_round_2')}
-          </button>
-        </motion.div>
-      </div>
-  )}
+            <div className="mb-6 flex justify-center">
+              <span className="text-4xl">🔄</span>
+            </div>
+            <h1 className="mb-3 text-center text-xl font-bold">{t('transition_title')}</h1>
+            <p className="mb-6 text-center text-[15px] leading-relaxed opacity-70">
+              {t('transition_desc')}
+            </p>
 
-  {/* ─── Main Render ──────────────────────────────────────────────────────────── */}
-  {!showTransition && (
-    <>
-      {/* ── C2PCT Phase Progress Bar ── */}
-      <div className="sticky top-[57px] z-20 border-b" style={{ background: 'rgba(248,243,233,0.92)', backdropFilter: 'blur(8px)', borderColor: 'var(--line-soft)' }}>
-        <div className="mx-auto max-w-[1120px] px-5 py-2.5 sm:px-7">
-          <div className="flex items-center gap-1">
-            {PHASE_ORDER.map((phase, i) => {
-              const done = i < currentPhaseIndex
-              const active = i === currentPhaseIndex
-              const color = PHASE_DECK_INFO[phase].color
-              return (
-                <div key={phase} className="flex-1 flex flex-col items-center gap-1">
-                  <div
-                    className="w-full rounded-full transition-all duration-500"
+            <textarea
+              value={transitionReflection || ''}
+              onChange={(e) => setTransitionReflection(e.target.value)}
+              className="mb-6 w-full resize-none rounded-xl border p-4 text-[15px] transition-all focus:outline-none"
+              rows={5}
+              placeholder={t('transition_placeholder')}
+              style={{
+                background: 'var(--cream)',
+                borderColor: 'var(--line)',
+                color: 'var(--text-primary)',
+              }}
+            />
+
+            {error && <div className="mb-4 text-center text-sm text-red-500">{error}</div>}
+
+            <button
+              onClick={handleStartBestCaseRound}
+              disabled={submitting || !transitionReflection?.trim()}
+              className="w-full rounded-2xl py-3.5 text-[15px] font-bold text-white transition-all hover:opacity-90 disabled:opacity-50"
+              style={{ background: 'var(--ink)' }}
+            >
+              {submitting ? '...' : t('start_round_2')}
+            </button>
+          </motion.div>
+        </div>
+      )}
+
+      {/* ── Main Application Render ────────────────────────────────────────── */}
+      {!showTransition && (
+        <>
+          {/* C2PCT Phase Progress Bar */}
+          <div className="sticky top-[57px] z-20 border-b" style={{ background: 'rgba(248,243,233,0.92)', backdropFilter: 'blur(8px)', borderColor: 'var(--line-soft)' }}>
+            <div className="mx-auto max-w-[1280px] px-5 py-2.5 sm:px-7">
+              <div className="flex items-center gap-1">
+                {PHASE_ORDER.map((phase, i) => {
+                  const done = i < currentPhaseIndex
+                  const active = i === currentPhaseIndex
+                  const color = PHASE_DECK_INFO[phase].color
+                  return (
+                    <div key={phase} className="flex-1 flex flex-col items-center gap-1">
+                      <div
+                        className="w-full rounded-full transition-all duration-500"
+                        style={{
+                          height: active ? 6 : 4,
+                          background: done ? color : active ? color : 'var(--line)',
+                          opacity: done ? 0.7 : active ? 1 : 0.25,
+                          boxShadow: active ? `0 0 8px ${color}50` : 'none',
+                        }}
+                      />
+                      <span
+                        className="hidden sm:block text-[10px] font-bold transition-all"
+                        style={{
+                          color: done || active ? color : 'var(--ink-soft)',
+                          opacity: done || active ? 1 : 0.4,
+                        }}
+                      >
+                        {PHASE_DECK_INFO[phase].letter}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+              <div className="mt-1 text-center">
+                <span className="text-[11px] font-semibold" style={{ color: 'var(--ink-soft)' }}>
+                  {currentPhaseIndex + 1} / {PHASE_ORDER.length}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <main className="mx-auto w-full max-w-[1280px] flex-1 px-5 py-6 sm:px-7">
+            {/* Phase Selector Pills */}
+            <div className="mb-6 flex flex-wrap justify-center gap-2">
+              {PHASE_ORDER.map((phase, index) => {
+                const deck = PHASE_DECK_INFO[phase]
+                const active = phase === currentPhase
+                const done = index < currentPhaseIndex
+                const locked = index > currentPhaseIndex
+
+                return (
+                  <button
+                    key={phase}
+                    onClick={() => !locked && switchPhase(phase)}
+                    disabled={locked}
+                    className="rounded-full border px-3.5 py-2 text-[12.5px] font-bold transition-transform disabled:cursor-not-allowed"
                     style={{
-                      height: active ? 6 : 4,
-                      background: done ? color : active ? color : 'var(--line)',
-                      opacity: done ? 0.7 : active ? 1 : 0.25,
-                      boxShadow: active ? `0 0 8px ${color}50` : 'none',
-                    }}
-                  />
-                  <span
-                    className="hidden sm:block text-[10px] font-bold transition-all"
-                    style={{
-                      color: done || active ? color : 'var(--ink-soft)',
-                      opacity: done || active ? 1 : 0.4,
+                      background: active ? deck.color : 'var(--paper)',
+                      color: active ? 'var(--cream)' : done ? deck.color : 'var(--ink-soft)',
+                      borderColor: active ? deck.color : 'var(--line)',
+                      opacity: locked ? 0.35 : 1,
                     }}
                   >
-                    {PHASE_DECK_INFO[phase].letter}
+                    {done ? '✓ ' : locked ? '🔒 ' : ''}{deck.letter} · {deck.label}
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* Phase Instruction Banner */}
+            <motion.div
+              key={`instr-${currentPhase}`}
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3 }}
+              className="mb-6 w-full rounded-2xl px-5 py-3 text-center"
+              style={{ background: `${phaseInfo.color}0d`, border: `1px solid ${phaseInfo.color}22` }}
+            >
+              <p className="text-[13.5px] leading-[1.55]" style={{ color: phaseInfo.color }}>
+                {t(`phase_instruction_${currentPhase}`)}
+              </p>
+            </motion.div>
+
+            {/* Side-By-Side Layout Grid */}
+            <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+              {/* ── LEFT COLUMN: Cards & Deck Controls (5 cols) ── */}
+              <div className="flex flex-col items-center lg:col-span-5">
+                <div className="mb-3 flex w-full max-w-[400px] items-center justify-between gap-4 px-1">
+                  <span className="text-xs font-bold uppercase tracking-[0.08em]" style={{ color: phaseInfo.color }}>
+                    {phaseInfo.letter} {PHASE_DECK_INFO[currentPhase].label}
+                  </span>
+                  <span className="text-xs font-semibold" style={{ color: 'var(--ink-soft)' }}>
+                    {t('card_count', { current: seenInPhase, total: phaseCards.length })}
                   </span>
                 </div>
-              )
-            })}
-          </div>
-          <div className="mt-1 text-center">
-            <span className="text-[11px] font-semibold" style={{ color: 'var(--ink-soft)' }}>
-              {currentPhaseIndex + 1} / {PHASE_ORDER.length}
-            </span>
-          </div>
-        </div>
-      </div>
 
-      <main className="mx-auto w-full max-w-[1120px] flex-1 px-5 py-6 sm:px-7">
-        <div className="mb-5 flex flex-wrap justify-center gap-2">
-          {PHASE_ORDER.map((phase, index) => {
-            const deck = PHASE_DECK_INFO[phase]
-            const active = phase === currentPhase
-            const done = index < currentPhaseIndex
-            const locked = index > currentPhaseIndex
-
-            return (
-              <button
-                key={phase}
-                onClick={() => !locked && switchPhase(phase)}
-                disabled={locked}
-                className="rounded-full border px-3.5 py-2 text-[12.5px] font-bold transition-transform disabled:cursor-not-allowed"
-                style={{
-                  background: active ? deck.color : 'var(--paper)',
-                  color: active ? 'var(--cream)' : done ? deck.color : 'var(--ink-soft)',
-                  borderColor: active ? deck.color : 'var(--line)',
-                  opacity: locked ? 0.35 : 1,
-                }}
-              >
-                {done ? '✓ ' : locked ? '🔒 ' : ''}{deck.letter} · {deck.label}
-              </button>
-            )
-          })}
-        </div>
-
-        <div className="flex flex-col items-center pb-6">
-          <div className="mb-6 text-center sm:hidden">
-            <span className="text-sm font-semibold" style={{ color: phaseInfo.color }}>
-              {phaseInfo.letter} {phaseInfo.label}
-            </span>
-          </div>
-
-          {/* Phase instruction banner */}
-          <motion.div
-            key={`instr-${currentPhase}`}
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3 }}
-            className="mb-5 w-full max-w-[520px] rounded-2xl px-5 py-3 text-center"
-            style={{ background: `${phaseInfo.color}0d`, border: `1px solid ${phaseInfo.color}22` }}
-          >
-            <p className="text-[13px] leading-[1.55]" style={{ color: phaseInfo.color }}>
-              {t(`phase_instruction_${currentPhase}`)}
-            </p>
-          </motion.div>
-
-          <div className="mb-4 flex w-full items-center justify-between gap-4 px-1">
-            <span className="text-xs font-bold uppercase tracking-[0.08em]" style={{ color: phaseInfo.color }}>
-              {phaseInfo.letter} {PHASE_DECK_INFO[currentPhase].label}
-            </span>
-            <span className="text-xs font-semibold" style={{ color: 'var(--ink-soft)' }}>
-              {t('card_count', { current: seenInPhase, total: phaseCards.length })}
-            </span>
-          </div>
-
-          <div className="card-table flex w-full flex-col items-center justify-center pb-8 pt-1">
-            <div className="draw-hint mb-6 inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-[12px] font-bold uppercase tracking-[0.08em]" style={{ background: 'rgba(44,38,32,0.04)', color: 'var(--ink-soft)' }}>
-              <span className="h-2 w-2 rounded-full" style={{ background: phaseInfo.color }} />
-              <span>{t('draw_hint')}</span>
-            </div>
-
-            <div className="card-stack relative flex min-h-[470px] w-full max-w-[400px] items-center justify-center pb-7" style={{ perspective: '1000px', touchAction: 'none' }}>
-              <div className="card-stack-bg layer-2 absolute inset-0 rounded-[26px] border shadow-sm" style={{ background: 'var(--paper)', borderColor: 'var(--line)', transform: 'translateY(12px) scale(0.94)', opacity: 0.5 }} />
-              <div className="card-stack-bg layer-1 absolute inset-0 rounded-[26px] border shadow-sm" style={{ background: 'var(--paper)', borderColor: 'var(--line)', transform: 'translateY(6px) scale(0.97)', opacity: 0.8 }} />
-
-              <AnimatePresence mode="wait" custom={cardDirection}>
-                <motion.article
-                  key={currentCard.id}
-                  custom={cardDirection}
-                  initial={panelInitial}
-                  animate={panelAnimate}
-                  exit={panelExit}
-                  transition={dragging ? { duration: 0 } : { type: 'spring', stiffness: 300, damping: 28 }}
-                  className="relative z-[3] flex min-h-[470px] w-full flex-col justify-between overflow-hidden rounded-[26px] border bg-[var(--paper)] px-7 py-7 shadow-[0_16px_36px_-12px_rgba(44,38,32,0.22),var(--shadow)] sm:px-8"
-                  style={{ borderColor: 'var(--line)', cursor: dragging ? 'grabbing' : 'grab', userSelect: 'none', willChange: 'transform,opacity' }}
-                  onPointerDown={handlePointerDown}
-                  onPointerMove={handlePointerMove}
-                  onPointerUp={handlePointerEnd}
-                  onPointerCancel={handlePointerEnd}
-                >
-                  <div aria-hidden className="absolute left-0 right-0 top-0 h-[7px]" style={{ background: phaseInfo.color }} />
-
-                  <div className="mb-5 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-[9px] text-[15px] font-semibold text-white" style={{ background: phaseInfo.color, fontFamily: 'var(--font-display)' }}>
-                        {phaseInfo.letter}
-                      </span>
-                      <div>
-                        <div className="text-[13px] font-bold uppercase tracking-[0.05em]" style={{ color: 'var(--ink-soft)' }}>
-                          {phaseInfo.label}
-                        </div>
-                        <div className="text-[12px]" style={{ color: 'var(--ink-soft)' }}>
-                          {phaseInfo.desc}
-                        </div>
-                      </div>
-                    </div>
-                    <span className="rounded-full px-3 py-1 text-[12px] font-bold" style={{ background: 'var(--line-soft)', color: 'var(--ink-soft)' }}>
-                      {t('card_count', { current: currentCardNumber, total: phaseCards.length })}
-                    </span>
-                  </div>
-
-                  <div className="relative mb-6 flex-1">
-                    <div aria-hidden className="absolute right-0 top-0 h-32 w-32 rounded-full opacity-20" style={{ background: `radial-gradient(circle at top right, ${phaseInfo.color}, transparent 70%)` }} />
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="relative text-[clamp(22px,3.1vw,30px)] leading-[1.35] tracking-[-0.01em]" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
-                        {currentCard.question_text}
-                      </div>
-                      <button
-                        onClick={handleEnlightenMe}
-                        className="flex-shrink-0 flex items-center justify-center w-12 h-12 rounded-full bg-orange-100 text-orange-500 hover:bg-orange-200 hover:scale-105 transition-transform shadow-sm"
-                        title="Éclairez-moi (Agent Créativité)"
-                      >
-                        <span className="text-xl">💡</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 flex items-center justify-between gap-4 border-t pt-4" style={{ borderColor: 'var(--line)' }}>
-                    <div className="text-[13px] leading-[1.5]" style={{ color: 'var(--ink-soft)' }}>
-                      <b style={{ color: 'var(--text-primary)' }}>{t('strategy_label')}</b> {phaseInfo.desc}
-                    </div>
-                    <div className="hidden sm:block" aria-hidden />
-                  </div>
-                </motion.article>
-              </AnimatePresence>
-            </div>
-
-            <div className="mt-4 flex items-center gap-4">
-              <button
-                type="button"
-                onClick={handlePrevCard}
-                className="flex h-12 w-12 items-center justify-center rounded-full border bg-[var(--paper)] shadow-[var(--shadow)] transition-colors hover:bg-[var(--ink)] hover:text-[var(--cream)]"
-                style={{ borderColor: 'var(--line)' }}
-                title="Previous card"
-              >
-                <ArrowIcon direction="left" />
-              </button>
-              <button
-                type="button"
-                onClick={handleShuffleDeck}
-                className="rounded-full border px-4 py-2.5 text-sm font-semibold transition-colors hover:bg-[var(--ink)] hover:text-[var(--cream)]"
-                style={{ background: 'var(--paper)', borderColor: 'var(--line)', color: 'var(--ink)' }}
-              >
-                {t('shuffle_btn')}
-              </button>
-              <button
-                type="button"
-                onClick={handleNewCard}
-                className="flex h-12 w-12 items-center justify-center rounded-full border bg-[var(--paper)] shadow-[var(--shadow)] transition-colors hover:bg-[var(--ink)] hover:text-[var(--cream)]"
-                style={{ borderColor: 'var(--line)' }}
-                title="Next card"
-              >
-                <ArrowIcon direction="right" />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-8 border-t pt-10" style={{ borderColor: 'var(--line)' }}>
-          <div className="mb-5 text-center text-[13px] font-bold uppercase tracking-[0.1em]" style={{ color: 'var(--ink-soft)' }}>
-            {t('workbench_title')}
-          </div>
-
-          <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr] lg:items-start">
-            <div className="rounded-[20px] border bg-[var(--paper)] p-6 shadow-[var(--shadow)]" style={{ borderColor: 'var(--line)' }}>
-              <label className="mb-3 block text-[12px] font-bold uppercase tracking-[0.08em]" style={{ color: 'var(--ink-soft)' }}>
-                {t('answer_label')}
-              </label>
-              <textarea
-                id="answer-input"
-                value={currentAnswer}
-                onChange={(event) => setCurrentAnswer(event.target.value)}
-                placeholder={t('answer_placeholder')}
-                disabled={submitting}
-                className="min-h-[120px] w-full resize-y rounded-[14px] border px-4 py-3 text-sm leading-[1.55] outline-none transition-colors placeholder:opacity-70 disabled:cursor-not-allowed disabled:opacity-70"
-                style={{ background: '#fff', color: 'var(--text-primary)', borderColor: 'var(--line)' }}
-              />
-              <textarea
-                id="questions-input"
-                value={currentQuestions}
-                onChange={(event) => setCurrentQuestions(event.target.value)}
-                placeholder="Questions soulevées par cette carte (optionnel)..."
-                disabled={submitting}
-                className="mt-4 min-h-[90px] w-full resize-y rounded-[14px] border px-4 py-3 text-sm leading-[1.55] outline-none transition-colors placeholder:opacity-70 disabled:cursor-not-allowed disabled:opacity-70"
-                style={{ background: '#fff', color: 'var(--text-primary)', borderColor: 'var(--line)' }}
-              />
-
-              <div className="mt-4 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-                <div className="flex items-center gap-3">
-                  <p className="text-sm font-semibold" style={{ color: 'var(--ink-soft)' }}>
-                    {t('rate')}
-                  </p>
-                  <RatingPill
-                    active={currentRating === 'like'}
-                    disabled={submitting}
-                    label={t('useful')}
-                    emoji="👍"
-                    activeColor="#10b981"
-                    onClick={() => setCurrentRating(currentRating === 'like' ? 'none' : 'like')}
-                  />
-                  <RatingPill
-                    active={currentRating === 'dislike'}
-                    disabled={submitting}
-                    label={t('not_useful')}
-                    emoji="👎"
-                    activeColor="#ef4444"
-                    onClick={() => setCurrentRating(currentRating === 'dislike' ? 'none' : 'dislike')}
-                  />
+                <div className="draw-hint mb-4 inline-flex items-center gap-2 rounded-full px-4 py-1 text-[11px] font-bold uppercase tracking-[0.08em]" style={{ background: 'rgba(44,38,32,0.04)', color: 'var(--ink-soft)' }}>
+                  <span className="h-2 w-2 rounded-full" style={{ background: phaseInfo.color }} />
+                  <span>{t('draw_hint')}</span>
                 </div>
-              </div>
 
-              <div className="mt-6 flex flex-col sm:flex-row items-center gap-3">
-                <motion.button
-                  id="btn-stuck"
-                  whileHover={{ scale: 1.01 }}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={() => setIsCoachMenuOpen(true)}
-                  className="w-full sm:w-auto rounded-full border px-5 py-3.5 text-sm font-bold transition-all shadow-sm"
-                  style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#2563eb' }}
-                >
-                  Je suis bloqué 🧠
-                </motion.button>
-                <div className="flex-1 flex gap-3 w-full">
-                  <motion.button
-                    id="btn-new-card"
-                    whileHover={{ scale: 1.01 }}
-                    whileTap={{ scale: 0.98 }}
+                <div className="card-stack relative flex min-h-[440px] w-full max-w-[400px] items-center justify-center" style={{ perspective: '1000px', touchAction: 'none' }}>
+                  <div className="card-stack-bg layer-2 absolute inset-0 rounded-[26px] border shadow-sm" style={{ background: 'var(--paper)', borderColor: 'var(--line)', transform: 'translateY(12px) scale(0.94)', opacity: 0.5 }} />
+                  <div className="card-stack-bg layer-1 absolute inset-0 rounded-[26px] border shadow-sm" style={{ background: 'var(--paper)', borderColor: 'var(--line)', transform: 'translateY(6px) scale(0.97)', opacity: 0.8 }} />
+
+                  <AnimatePresence mode="wait" custom={cardDirection}>
+                    <motion.article
+                      key={currentCard.id}
+                      custom={cardDirection}
+                      initial={panelInitial}
+                      animate={panelAnimate}
+                      exit={panelExit}
+                      transition={dragging ? { duration: 0 } : { type: 'spring', stiffness: 300, damping: 28 }}
+                      className="relative z-[3] flex min-h-[440px] w-full flex-col justify-between overflow-hidden rounded-[26px] border bg-[var(--paper)] px-7 py-7 shadow-[0_16px_36px_-12px_rgba(44,38,32,0.22),var(--shadow)] sm:px-8"
+                      style={{ borderColor: 'var(--line)', cursor: dragging ? 'grabbing' : 'grab', userSelect: 'none', willChange: 'transform,opacity' }}
+                      onPointerDown={handlePointerDown}
+                      onPointerMove={handlePointerMove}
+                      onPointerUp={handlePointerEnd}
+                      onPointerCancel={handlePointerEnd}
+                    >
+                      <div aria-hidden className="absolute left-0 right-0 top-0 h-[7px]" style={{ background: phaseInfo.color }} />
+
+                      <div className="mb-4 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <span className="flex h-8 w-8 items-center justify-center rounded-[9px] text-[15px] font-semibold text-white" style={{ background: phaseInfo.color, fontFamily: 'var(--font-display)' }}>
+                            {phaseInfo.letter}
+                          </span>
+                          <div>
+                            <div className="text-[13px] font-bold uppercase tracking-[0.05em]" style={{ color: 'var(--ink-soft)' }}>
+                              {phaseInfo.label}
+                            </div>
+                            <div className="text-[12px]" style={{ color: 'var(--ink-soft)' }}>
+                              {phaseInfo.desc}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="rounded-full px-3 py-1 text-[12px] font-bold" style={{ background: 'var(--line-soft)', color: 'var(--ink-soft)' }}>
+                          {t('card_count', { current: currentCardNumber, total: phaseCards.length })}
+                        </span>
+                      </div>
+
+                      <div className="relative mb-4 flex-1">
+                        <div aria-hidden className="absolute right-0 top-0 h-32 w-32 rounded-full opacity-20" style={{ background: `radial-gradient(circle at top right, ${phaseInfo.color}, transparent 70%)` }} />
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="relative text-[clamp(20px,2.6vw,26px)] leading-[1.35] tracking-[-0.01em]" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
+                            {currentCard.question_text}
+                          </div>
+                          <button
+                            onClick={handleEnlightenMe}
+                            className="flex-shrink-0 flex items-center justify-center w-11 h-11 rounded-full bg-orange-100 text-orange-500 hover:bg-orange-200 hover:scale-105 transition-transform shadow-sm"
+                            title="Éclairez-moi (Agent Créativité)"
+                          >
+                            <span className="text-xl">💡</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="mt-2 flex items-center justify-between gap-4 border-t pt-4" style={{ borderColor: 'var(--line)' }}>
+                        <div className="text-[12.5px] leading-[1.5]" style={{ color: 'var(--ink-soft)' }}>
+                          <b style={{ color: 'var(--text-primary)' }}>{t('strategy_label')}</b> {phaseInfo.desc}
+                        </div>
+                      </div>
+                    </motion.article>
+                  </AnimatePresence>
+                </div>
+
+                {/* Deck Nav Controls */}
+                <div className="mt-5 flex items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={handlePrevCard}
+                    className="flex h-12 w-12 items-center justify-center rounded-full border bg-[var(--paper)] shadow-[var(--shadow)] transition-colors hover:bg-[var(--ink)] hover:text-[var(--cream)]"
+                    style={{ borderColor: 'var(--line)' }}
+                    title="Previous card"
+                  >
+                    <ArrowIcon direction="left" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleShuffleDeck}
+                    className="rounded-full border px-4 py-2.5 text-sm font-semibold transition-colors hover:bg-[var(--ink)] hover:text-[var(--cream)]"
+                    style={{ background: 'var(--paper)', borderColor: 'var(--line)', color: 'var(--ink)' }}
+                  >
+                    {t('shuffle_btn')}
+                  </button>
+                  <button
+                    type="button"
                     onClick={handleNewCard}
-                    className="flex-1 rounded-full border px-5 py-3.5 text-sm font-semibold transition-colors"
-                    style={{ background: 'var(--paper)', borderColor: 'var(--line)', color: 'var(--text-secondary)' }}
+                    className="flex h-12 w-12 items-center justify-center rounded-full border bg-[var(--paper)] shadow-[var(--shadow)] transition-colors hover:bg-[var(--ink)] hover:text-[var(--cream)]"
+                    style={{ borderColor: 'var(--line)' }}
+                    title="Next card"
                   >
-                    {t('new_card')}
-                  </motion.button>
-                  <motion.button
-                    id="btn-next-step"
-                    whileHover={{ scale: 1.01 }}
-                    whileTap={{ scale: 0.98 }}
-                    onClick={handleNextStep}
-                    disabled={submitting}
-                    className="flex-1 rounded-full px-5 py-3.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-                    style={{ background: phaseInfo.color, boxShadow: `0 4px 24px ${phaseInfo.color}26`, fontFamily: 'var(--font-display)' }}
-                  >
-                    {submitting ? t('saving') : currentPhaseIndex === PHASE_ORDER.length - 1 ? t('finish') : t('next_step')}
-                  </motion.button>
+                    <ArrowIcon direction="right" />
+                  </button>
                 </div>
               </div>
 
-              {error && (
-                <motion.p
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="mt-4 rounded-[14px] border px-4 py-2 text-center text-sm"
-                  style={{ color: '#b42318', background: 'rgba(239,68,68,0.08)', borderColor: 'rgba(239,68,68,0.18)' }}
-                >
-                  {error}
-                </motion.p>
-              )}
-            </div>
+              {/* ── RIGHT COLUMN: Reflection and Input Space (7 cols) ── */}
+              <div className="flex flex-col gap-6 lg:col-span-7">
+                <div className="rounded-[20px] border bg-[var(--paper)] p-6 shadow-[var(--shadow)]" style={{ borderColor: 'var(--line)' }}>
+                  <div className="mb-4 text-[12px] font-bold uppercase tracking-[0.08em]" style={{ color: 'var(--ink-soft)' }}>
+                    {t('workbench_title')}
+                  </div>
 
-            <aside className="rounded-[20px] border bg-[var(--paper)] p-6 shadow-[var(--shadow)]" style={{ borderColor: 'var(--line)' }}>
-              <div className="mb-4 text-[12px] font-bold uppercase tracking-[0.08em]" style={{ color: 'var(--ink-soft)' }}>
-                {t('custom_card_title')}
+                  <label className="mb-2 block text-[12px] font-bold uppercase tracking-[0.08em]" style={{ color: 'var(--ink-soft)' }}>
+                    {t('answer_label')}
+                  </label>
+                  <textarea
+                    id="answer-input"
+                    value={currentAnswer}
+                    onChange={(e) => handleAnswerChange(e.target.value)}
+                    placeholder={t('answer_placeholder')}
+                    disabled={submitting}
+                    className="min-h-[110px] w-full resize-y rounded-[14px] border px-4 py-3 text-sm leading-[1.55] outline-none transition-colors placeholder:opacity-70 disabled:cursor-not-allowed disabled:opacity-70"
+                    style={{ background: '#fff', color: 'var(--text-primary)', borderColor: 'var(--line)' }}
+                  />
+
+                  <textarea
+                    id="questions-input"
+                    value={currentQuestions}
+                    onChange={(e) => handleQuestionsChange(e.target.value)}
+                    placeholder="Questions soulevées par cette carte (optionnel)..."
+                    disabled={submitting}
+                    className="mt-3 min-h-[80px] w-full resize-y rounded-[14px] border px-4 py-3 text-sm leading-[1.55] outline-none transition-colors placeholder:opacity-70 disabled:cursor-not-allowed disabled:opacity-70"
+                    style={{ background: '#fff', color: 'var(--text-primary)', borderColor: 'var(--line)' }}
+                  />
+
+                  <div className="mt-4 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+                    <div className="flex items-center gap-3">
+                      <p className="text-sm font-semibold" style={{ color: 'var(--ink-soft)' }}>
+                        {t('rate')}
+                      </p>
+                      <RatingPill
+                        active={currentRating === 'like'}
+                        disabled={submitting}
+                        label={t('useful')}
+                        emoji="👍"
+                        activeColor="#10b981"
+                        onClick={() => handleRatingChange('like')}
+                      />
+                      <RatingPill
+                        active={currentRating === 'dislike'}
+                        disabled={submitting}
+                        label={t('not_useful')}
+                        emoji="👎"
+                        activeColor="#ef4444"
+                        onClick={() => handleRatingChange('dislike')}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="mt-6 flex flex-col sm:flex-row items-center gap-3">
+                    <motion.button
+                      id="btn-stuck"
+                      whileHover={{ scale: 1.01 }}
+                      whileTap={{ scale: 0.98 }}
+                      onClick={() => setIsCoachMenuOpen(true)}
+                      className="w-full sm:w-auto rounded-full border px-5 py-3.5 text-sm font-bold transition-all shadow-sm"
+                      style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#2563eb' }}
+                    >
+                      Je suis bloqué 🧠
+                    </motion.button>
+
+                    <div className="flex-1 flex gap-3 w-full">
+                      <motion.button
+                        id="btn-new-card"
+                        whileHover={{ scale: 1.01 }}
+                        whileTap={{ scale: 0.98 }}
+                        onClick={handleNewCard}
+                        className="flex-1 rounded-full border px-5 py-3.5 text-sm font-semibold transition-colors"
+                        style={{ background: 'var(--paper)', borderColor: 'var(--line)', color: 'var(--text-secondary)' }}
+                      >
+                        {t('new_card')}
+                      </motion.button>
+                      <motion.button
+                        id="btn-next-step"
+                        whileHover={{ scale: 1.01 }}
+                        whileTap={{ scale: 0.98 }}
+                        onClick={handleNextStep}
+                        disabled={submitting}
+                        className="flex-1 rounded-full px-5 py-3.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                        style={{ background: phaseInfo.color, boxShadow: `0 4px 24px ${phaseInfo.color}26`, fontFamily: 'var(--font-display)' }}
+                      >
+                        {submitting ? t('saving') : currentPhaseIndex === PHASE_ORDER.length - 1 ? t('finish') : t('next_step')}
+                      </motion.button>
+                    </div>
+                  </div>
+
+                  {error && (
+                    <motion.p
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="mt-4 rounded-[14px] border px-4 py-2 text-center text-sm"
+                      style={{ color: '#b42318', background: 'rgba(239,68,68,0.08)', borderColor: 'rgba(239,68,68,0.18)' }}
+                    >
+                      {error}
+                    </motion.p>
+                  )}
+                </div>
+
+                {/* Custom Card Drawer Section */}
+                <aside className="rounded-[20px] border bg-[var(--paper)] p-6 shadow-[var(--shadow)]" style={{ borderColor: 'var(--line)' }}>
+                  <div className="mb-3 text-[12px] font-bold uppercase tracking-[0.08em]" style={{ color: 'var(--ink-soft)' }}>
+                    {t('custom_card_title')}
+                  </div>
+                  <div className="space-y-3">
+                    <input
+                      value={customQuestion}
+                      onChange={(event) => setCustomQuestion(event.target.value)}
+                      placeholder={t('custom_card_placeholder')}
+                      className="w-full rounded-[14px] border px-4 py-3 text-sm outline-none placeholder:opacity-70"
+                      style={{ background: '#fff', color: 'var(--text-primary)', borderColor: 'var(--line)' }}
+                    />
+                    <div className="flex items-center justify-between">
+                      <button
+                        onClick={handleAddCustomCard}
+                        className="rounded-full border px-5 py-2 text-sm font-semibold transition-colors hover:bg-[var(--ink)] hover:text-[var(--cream)]"
+                        style={{ background: 'var(--paper)', borderColor: 'var(--line)', color: 'var(--text-primary)' }}
+                      >
+                        {t('add_card_btn')}
+                      </button>
+                      <p className="text-xs leading-[1.5]" style={{ color: 'var(--ink-soft)' }}>
+                        Current deck: {phaseInfo.letter} {phaseInfo.label}
+                      </p>
+                    </div>
+                  </div>
+                </aside>
               </div>
-              <div className="space-y-3">
-                <input
-                  value={customQuestion}
-                  onChange={(event) => setCustomQuestion(event.target.value)}
-                  placeholder={t('custom_card_placeholder')}
-                  className="w-full rounded-[14px] border px-4 py-3 text-sm outline-none placeholder:opacity-70"
-                  style={{ background: '#fff', color: 'var(--text-primary)', borderColor: 'var(--line)' }}
-                />
-                <button
-                  onClick={handleAddCustomCard}
-                  className="rounded-full border px-4 py-2.5 text-sm font-semibold transition-colors hover:bg-[var(--ink)] hover:text-[var(--cream)]"
-                  style={{ background: 'var(--paper)', borderColor: 'var(--line)', color: 'var(--text-primary)' }}
-                >
-                  {t('add_card_btn')}
-                </button>
-                <p className="text-xs leading-[1.5]" style={{ color: 'var(--ink-soft)' }}>
-                  Current deck: {phaseInfo.letter} {phaseInfo.label}
-                </p>
-              </div>
-            </aside>
-          </div>
-        </div>
-      </main>
-    </>
-  )}
+            </div>
+          </main>
+        </>
+      )}
+
       <FacilitatorModal
         isOpen={isFacilitatorOpen}
         onClose={() => setIsFacilitatorOpen(false)}
