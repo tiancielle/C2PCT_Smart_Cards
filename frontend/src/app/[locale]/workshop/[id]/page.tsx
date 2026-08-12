@@ -89,11 +89,10 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
       </button>
 
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mb-10">
-        <h1 className="text-4xl font-extrabold mb-2" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
-          {workshop.nom}
+        <h1 className="text-4xl font-extrabold mb-2" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}> {String(workshop.name)}
         </h1>
         <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-          Created on {new Date(workshop.created_at).toLocaleDateString()}
+          Created on {new Date(workshop.created_at as string).toLocaleDateString()}
         </p>
       </motion.div>
 
@@ -107,10 +106,10 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
             {activeSessions.length > 0 ? (
               <div className="space-y-3 mb-6">
                 {activeSessions.map(s => (
-                  <div key={s.id} className="flex items-center justify-between p-4 rounded-xl" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                  <div key={String(s.id)} className="flex items-center justify-between p-4 rounded-xl" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
                     <div>
                       <div className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>Active Session</div>
-                      <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Started {new Date(s.created_at).toLocaleTimeString()}</div>
+                      <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Started {new Date(s.created_at as string).toLocaleTimeString()}</div>
                     </div>
                     <button 
                       onClick={() => router.push(`/${locale}/group?sessionId=${s.id}&workshopId=${workshopId}`)}
@@ -143,7 +142,7 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
             
             <div className="space-y-3 mb-6">
               {(workshop.participants as Array<{ user_id: string; email: string; role: string }>).map((p: { user_id: string; email: string; role: string }) => (
-                <div key={p.user_id} className="flex justify-between items-center py-2 border-b last:border-0" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div key={String(p.user_id)} className="flex justify-between items-center py-2 border-b last:border-0" style={{ borderColor: 'var(--border-subtle)' }}>
                   <span className="text-sm" style={{ color: 'var(--text-primary)' }}>{p.email}</span>
                   <span className="text-xs px-2 py-1 rounded" style={{ background: p.role === 'admin' ? 'rgba(124,58,237,0.2)' : 'transparent', color: p.role === 'admin' ? '#a78bfa' : 'var(--text-muted)' }}>
                     {p.role}
@@ -172,11 +171,11 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
               </form>
             )}
 
-            {isAdmin && workshop.invitations.length > 0 && (
+            {isAdmin && String(workshop.invitations).length > 0 && (
               <div className="mt-6">
                 <h3 className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>Pending Invites</h3>
                 {(workshop.invitations as Array<{ id: string; email: string; status: string }>).map((inv: { id: string; email: string; status: string }) => (
-                  <div key={inv.id} className="text-xs py-1" style={{ color: 'var(--text-secondary)' }}>
+                  <div key={String(inv.id)} className="text-xs py-1" style={{ color: 'var(--text-secondary)' }}>
                     {inv.email} <span className="opacity-50">({inv.status})</span>
                   </div>
                 ))}

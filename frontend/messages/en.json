@@ -28,7 +28,37 @@
     "description": "The C2PCT Card Deck guides you through Computational Thinking methodology — framing problems, designing solutions, and iterating with intention.",
     "start": "Start Session",
     "login": "Login",
-    "register": "Create Account"
+    "register": "Create Account",
+    "decks": {
+  "understand": {
+    "label": "Understand",
+    "desc": "Identify key context & goals."
+  },
+  "decompose": {
+    "label": "Decompose",
+    "desc": "Break into smaller parts."
+  },
+  "structure": {
+    "label": "Structure",
+    "desc": "Plan your solving strategy."
+  },
+  "transfer_generalize": {
+    "label": "Transfer",
+    "desc": "Apply known domain patterns."
+  },
+  "communicate": {
+    "label": "Communicate",
+    "desc": "Express solutions clearly."
+  },
+  "evaluate_improve": {
+    "label": "Evaluate",
+    "desc": "Test cases & refine steps."
+  },
+  "metacognition": {
+    "label": "Metacognition",
+    "desc": "Reflect on your thinking."
+  }
+}
   },
   "auth": {
     "login_title": "Welcome back",

@@ -28,7 +28,37 @@
     "description": "El mazo de cartas C2PCT te guía a través de la metodología del Pensamiento Computacional — enmarcando problemas, diseñando soluciones e iterando con intención.",
     "start": "Iniciar sesión",
     "login": "Iniciar sesión",
-    "register": "Crear cuenta"
+    "register": "Crear cuenta",
+    "decks": {
+  "understand": {
+    "label": "Comprender",
+    "desc": "Identifica contexto y objetivos."
+  },
+  "decompose": {
+    "label": "Descomponer",
+    "desc": "Divide el problema en partes."
+  },
+  "structure": {
+    "label": "Estructurar",
+    "desc": "Planifica tu estrategia de solución."
+  },
+  "transfer_generalize": {
+    "label": "Transferir",
+    "desc": "Aplica patrones de otros dominios."
+  },
+  "communicate": {
+    "label": "Comunicar",
+    "desc": "Expresa tu solución claramente."
+  },
+  "evaluate_improve": {
+    "label": "Evaluar",
+    "desc": "Prueba casos límite y perfecciona."
+  },
+  "metacognition": {
+    "label": "Metacognición",
+    "desc": "Reflexiona sobre tu pensamiento."
+  }
+}
   },
   "auth": {
     "login_title": "Bienvenido de vuelta",

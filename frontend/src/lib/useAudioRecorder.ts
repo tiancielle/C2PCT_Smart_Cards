@@ -34,7 +34,7 @@ export function useAudioRecorder(sessionId: string | null) {
         const file = new File([blob], `session_${sessionId}.webm`, { type: 'audio/webm' })
         
         try {
-          const res = await uploadAudio(sessionId, file)
+          const res = await uploadAudio(sessionId, file) as { recording_id: string };
           setRecordingId(res.recording_id)
         } catch (err) {
           console.error(err)

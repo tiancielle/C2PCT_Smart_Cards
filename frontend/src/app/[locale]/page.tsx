@@ -15,6 +15,27 @@ const container: Variants = { hidden: {}, show: { transition: { staggerChildren:
 const item: Variants = { hidden: { opacity: 0, y: 28 }, show: { opacity: 1, y: 0, transition: { duration: 0.6, ease: [0.25, 0.1, 0.25, 1] } } }
 const cardAnim: Variants = { hidden: { opacity: 0, y: 32, scale: 0.96 }, show: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.5, ease: [0.25, 0.1, 0.25, 1] } } }
 
+// Fan animation variant calculating horizontal spread, fan rotation, and natural arc
+const heroDeckAnim: Variants = {
+  hidden: { opacity: 0, y: 40, scale: 0.9 },
+  show: ({ index, total }: { index: number; total: number }) => {
+    const centerIndex = (total - 1) / 2
+    const offset = index - centerIndex
+    return {
+      opacity: 1,
+      x: offset * 72, // Horizontal spacing distance
+      y: Math.pow(Math.abs(offset), 1.4) * 5, // Arch curve effect
+      rotate: offset * 9, // Fan angle in degrees
+      scale: 1,
+      transition: {
+        duration: 0.6,
+        delay: index * 0.08,
+        ease: [0.25, 0.1, 0.25, 1],
+      },
+    }
+  },
+}
+
 export default function LocaleLandingPage() {
   const t = useTranslations('landing')
   const locale = useLocale()
@@ -36,13 +57,31 @@ export default function LocaleLandingPage() {
     }
   }
 
+  // Translates deck items dynamically from i18n key store or fallback
   const deckCards = useMemo(
     () =>
-      DECK_SEQUENCE.map((deck, index) => ({
-        ...deck,
-        index,
-      })),
-    [],
+      DECK_SEQUENCE.map((deck, index) => {
+        // Look up translation keys (e.g., decks.A.label or deck_A_label)
+        const translatedLabel = t.has(`decks.${deck.phase}.label`)
+          ? t(`decks.${deck.phase}.label`)
+          : t.has(`deck_${deck.phase}_label`)
+          ? t(`deck_${deck.phase}_label`)
+          : deck.label
+
+        const translatedDesc = t.has(`decks.${deck.phase}.desc`)
+          ? t(`decks.${deck.phase}.desc`)
+          : t.has(`deck_${deck.phase}_desc`)
+          ? t(`deck_${deck.phase}_desc`)
+          : deck.desc
+
+        return {
+          ...deck,
+          index,
+          label: translatedLabel,
+          desc: translatedDesc,
+        }
+      }),
+    [t],
   )
 
   return (
@@ -124,87 +163,38 @@ export default function LocaleLandingPage() {
               </motion.div>
             </motion.div>
 
-            <motion.div variants={container} initial="hidden" animate="show" className="relative h-[260px] sm:h-[340px]">
-              {deckCards.map((deck, index) => {
-                const rotation = -48 + (96 / Math.max(1, deckCards.length - 1)) * index
-                return (
-                  <motion.button
-                    key={deck.phase}
-                    variants={cardAnim}
-                    whileHover={{ y: -8, scale: 1.02 }}
-                    onClick={handleStart}
-                    className="absolute left-1/2 top-1/2 h-[184px] w-[132px] rounded-[14px] border bg-[var(--paper)] p-3 text-left shadow-sm"
-                    style={{
-                      borderColor: 'var(--line)',
-                      boxShadow: 'var(--shadow)',
-                      transform: `translate(-50%, -100%) rotate(${rotation}deg)`,
-                      transformOrigin: '50% 92%',
-                      zIndex: index,
-                    }}
-                  >
-                    <div className="mb-3 h-[5px] w-[26px] rounded-full" style={{ background: deck.color }} />
-                    <div className="text-[30px] font-semibold leading-none" style={{ fontFamily: 'var(--font-display)', color: deck.color }}>
-                      {deck.letter}
-                    </div>
-                    <div className="mt-3 text-[12px] font-bold uppercase tracking-[0.05em]" style={{ color: 'var(--ink-soft)' }}>
-                      {deck.label}
-                    </div>
-                    <div className="mt-2 text-[12.5px] leading-[1.5]" style={{ color: 'var(--ink-soft)' }}>
-                      {deck.desc}
-                    </div>
-                  </motion.button>
-                )
-              })}
+            {/* Hero Card Fan Deck */}
+            <motion.div variants={container} initial="hidden" animate="show" className="relative flex h-[280px] items-center justify-center sm:h-[340px]">
+              {deckCards.map((deck, index) => (
+                <motion.button
+                  key={deck.phase}
+                  custom={{ index, total: deckCards.length }}
+                  variants={heroDeckAnim}
+                  whileHover={{ y: -16, scale: 1.08, zIndex: 50 }}
+                  onClick={handleStart}
+                  className="absolute h-[184px] w-[132px] rounded-[14px] border bg-[var(--paper)] p-3 text-left shadow-sm transition-shadow hover:shadow-xl"
+                  style={{
+                    borderColor: 'var(--line)',
+                    boxShadow: 'var(--shadow)',
+                    zIndex: index,
+                  }}
+                >
+                  <div className="mb-3 h-[5px] w-[26px] rounded-full" style={{ background: deck.color }} />
+                  <div className="text-[30px] font-semibold leading-none" style={{ fontFamily: 'var(--font-display)', color: deck.color }}>
+                    {deck.letter}
+                  </div>
+                  <div className="mt-3 text-[12px] font-bold uppercase tracking-[0.05em]" style={{ color: 'var(--ink-soft)' }}>
+                    {deck.label}
+                  </div>
+                  <div className="mt-2 text-[12.5px] leading-[1.5]" style={{ color: 'var(--ink-soft)' }}>
+                    {deck.desc}
+                  </div>
+                </motion.button>
+              ))}
             </motion.div>
           </div>
         </section>
 
-        <section className="py-16">
-          <div className="mx-auto max-w-[1120px] px-5 sm:px-7">
-            <div className="mb-10 max-w-[60ch]">
-              <div className="mb-3 text-[12.5px] font-bold uppercase tracking-[0.14em]" style={{ color: 'var(--ink-soft)' }}>
-                {t('eyebrow_decks')}
-              </div>
-              <h2 className="text-[clamp(26px,3.4vw,36px)] leading-[1.12]" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
-                {t('decks_title')}
-              </h2>
-              <p className="mt-3 text-[15.5px] leading-[1.6]" style={{ color: 'var(--text-secondary)' }}>
-                {t('decks_sub')}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {deckCards.map((deck, index) => (
-                <motion.button
-                  key={deck.phase}
-                  variants={cardAnim}
-                  initial="hidden"
-                  whileInView="show"
-                  viewport={{ once: true, amount: 0.3 }}
-                  whileHover={{ y: -3 }}
-                  onClick={handleStart}
-                  className="flex min-h-[150px] flex-col gap-2 rounded-[20px] border bg-[var(--paper)] p-5 text-left transition-shadow hover:shadow-lg"
-                  style={{ borderColor: 'var(--line)' }}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[12px] font-semibold tracking-[0.04em]" style={{ color: 'var(--ink-soft)' }}>
-                      0{index + 1}
-                    </span>
-                    <span className="flex h-[34px] w-[34px] items-center justify-center rounded-[9px] text-[16px] font-semibold text-white" style={{ background: deck.color, fontFamily: 'var(--font-display)' }}>
-                      {deck.letter}
-                    </span>
-                  </div>
-                  <h3 className="text-[17.5px] leading-snug" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
-                    {deck.label}
-                  </h3>
-                  <p className="text-[13.5px] leading-[1.5]" style={{ color: 'var(--text-secondary)' }}>
-                    {deck.desc}
-                  </p>
-                </motion.button>
-              ))}
-            </div>
-          </div>
-        </section>
 
         <section className="py-16">
           <div className="mx-auto max-w-[1120px] px-5 sm:px-7">

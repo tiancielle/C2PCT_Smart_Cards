@@ -28,7 +28,37 @@
     "description": "Le jeu de cartes C2PCT vous guide à travers la méthodologie de Pensée Computationnelle — cadrer les problèmes, concevoir des solutions et itérer avec intention.",
     "start": "Démarrer une session",
     "login": "Connexion",
-    "register": "Créer un compte"
+    "register": "Créer un compte",
+    "decks": {
+  "understand": {
+    "label": "Comprendre",
+    "desc": "Identifier le contexte et les besoins."
+  },
+  "decompose": {
+    "label": "Décomposer",
+    "desc": "Diviser le problème en sous-parties."
+  },
+  "structure": {
+    "label": "Structurer",
+    "desc": "Planifier la stratégie de résolution."
+  },
+  "transfer_generalize": {
+    "label": "Transférer",
+    "desc": "Appliquer des analogies connues."
+  },
+  "communicate": {
+    "label": "Communiquer",
+    "desc": "Exprimer la solution clairement."
+  },
+  "evaluate_improve": {
+    "label": "Évaluer",
+    "desc": "Tester et affiner les résultats."
+  },
+  "metacognition": {
+    "label": "Métacognition",
+    "desc": "Analyser son propre raisonnement."
+  }
+}
   },
   "auth": {
     "login_title": "Bon retour",
