@@ -34,6 +34,16 @@ services:
       timeout: 5s
       retries: 5
 
+  # ─── Ollama (Local LLM) ─────────────────────────────────────────────────────
+  ollama:
+    image: ollama/ollama:latest
+    container_name: c2pct_ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
   # ─── FastAPI Backend ────────────────────────────────────────────────────────
   backend:
     build:
@@ -47,10 +57,8 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-c2pct_user}:${POSTGRES_PASSWORD:-c2pct_password}@db:5432/${POSTGRES_DB:-c2pct_db}
       REDIS_URL: redis://redis:6379/0
       ALLOWED_ORIGINS_STR: "http://localhost:3000"
-      # Point Ollama to the host machine (since Ollama runs locally on your Mac, not in Docker)
-      OLLAMA_BASE_URL: "http://host.docker.internal:11434"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      # Point to the Ollama container running in this docker-compose stack
+      OLLAMA_BASE_URL: "http://ollama:11434"
     command: >
       bash -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     ports:
@@ -62,6 +70,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      ollama:
+        condition: service_started
 
   # ─── Next.js Frontend ───────────────────────────────────────────────────────
   frontend:
@@ -84,4 +94,6 @@ volumes:
   postgres_data:
     driver: local
   redis_data:
+    driver: local
+  ollama_data:
     driver: local
