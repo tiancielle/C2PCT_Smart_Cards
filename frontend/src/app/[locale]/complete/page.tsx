@@ -53,25 +53,26 @@ export default function CompletePage() {
   const totalTime = userInteractions.reduce((acc, i) => acc + i.time_spent_seconds, 0)
   const avgTime = totalCards > 0 ? Math.round(totalTime / totalCards) : 0
 
-  async function handleSubmitEvals() {
-    setSubmitting(true)
-    setError(null)
-    try {
-      // Send to API if sessionId exists (backend session); otherwise skip API call for dynamic local cards
-      if (sessionId) {
-        await completeSession(sessionId, userInteractions, phaseEvaluations, {
-          post_confidence: postConf,
-          post_satisfaction: postSat,
-          post_cognitive_load: postLoad
-        })
-      }
-      setHasSubmittedEvals(true)
-    } catch {
-      setError('Erreur lors de la sauvegarde. Veuillez réessayer.')
-    } finally {
-      setSubmitting(false)
+async function handleSubmitEvals() {
+  setSubmitting(true)
+  setError(null)
+  try {
+    // Send to API if sessionId exists (backend session); otherwise skip API call for dynamic local cards
+    if (sessionId) {
+      await completeSession(sessionId, userInteractions, phaseEvaluations, {
+        post_confidence: postConf !== null && postConf !== undefined ? Number(postConf) : 5,
+        post_satisfaction: postSat !== null && postSat !== undefined ? Number(postSat) : 5,
+        post_cognitive_load: postLoad !== null && postLoad !== undefined ? Number(postLoad) : 5,
+      })
     }
+    setHasSubmittedEvals(true)
+  } catch (e: any) {
+    console.error('Error completing session in handleSubmitEvals:', e)
+    setError('Erreur lors de la sauvegarde. Veuillez réessayer.')
+  } finally {
+    setSubmitting(false)
   }
+}
 
   function handleStartOver() {
     reset()

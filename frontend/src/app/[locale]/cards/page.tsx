@@ -424,43 +424,44 @@ export default function CardsPage() {
     setSubmitting(false)
   }
 
-  async function handleStartBestCaseRound() {
-    if (!sessionId) return
-    setSubmitting(true)
-    setError(null)
+// src/app/[locale]/cards/page.tsx
+async function handleStartBestCaseRound() {
+  if (!sessionId) return
+  setSubmitting(true)
+  setError(null)
 
-    try {
-      // Clean and sanitize interactions payload before API submission
-      const cleanInteractions = userInteractions.map((item) => ({
-        ...item,
-        user_questions: item.user_questions || '',
-      }))
+  try {
+    const cleanInteractions = userInteractions.map((item, index) => ({
+      ...item,
+      user_questions: item.user_questions || '',
+      // Ensure action_taken is a valid ActionTakenEnum string
+      action_taken: item.action_taken || (index === userInteractions.length - 1 ? 'completed' : 'next_step'),
+      time_spent_seconds: item.time_spent_seconds ?? 0,
+    }))
 
-      // Pass non-null fallback integers for confidence metrics to prevent FastAPI 422 Unprocessable Entity
-      await completeSession(
-        sessionId,
-        cleanInteractions,
-        useSessionStore.getState().phaseEvaluations,
-        { 
-          post_confidence: preConfidence ?? 5, 
-          post_satisfaction: 5, 
-          post_cognitive_load: 5, 
-          transition_reflection: transitionReflection || '' 
-        }
-      )
+    await completeSession(
+      sessionId,
+      cleanInteractions,
+      useSessionStore.getState().phaseEvaluations,
+      { 
+        post_confidence: preConfidence ?? 5, 
+        post_satisfaction: 5, 
+        post_cognitive_load: 5, 
+        transition_reflection: transitionReflection?.trim() || null 
+      }
+    )
 
-      const newSessionRes = await createSession(preConfidence ?? undefined, 'best_case')
-      startBestCaseRound(newSessionRes.session_id)
-      setShowTransition(false)
-      setShowPreEval(true)
-    } catch (e: any) {
-      console.error('Failed to complete session:', e)
-      setError(e?.response?.data?.detail || e?.message || 'Failed to start Round 2. Please try again.')
-    } finally {
-      setSubmitting(false)
-    }
+    const newSessionRes = await createSession(preConfidence ?? undefined, 'best_case')
+    startBestCaseRound(newSessionRes.session_id)
+    setShowTransition(false)
+    setShowPreEval(true)
+  } catch (e: any) {
+    console.error('Failed to complete session:', e)
+    setError(e?.response?.data?.detail || e?.message || 'Failed to start Round 2. Please try again.')
+  } finally {
+    setSubmitting(false)
   }
-
+}
   function closePreEval() {
     setPreConfidence(tempPreConfidence)
     setShowPreEval(false)

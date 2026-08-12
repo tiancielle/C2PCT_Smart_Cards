@@ -12,6 +12,25 @@ import type {
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 
+// ─── Types ───────────────────────────────────────────────────────────────────
+export enum ActionTakenEnum {
+  NEXT_STEP = 'next_step',
+  NEW_CARD = 'new_card',
+  COMPLETED = 'completed',
+}
+
+export interface CardInteraction {
+  card_id: string
+  phase: string
+  question_text: string
+  user_answer: string
+  user_questions?: string
+  rating?: string
+  timestamp: string
+  action_taken: ActionTakenEnum | 'next_step' | 'new_card' | 'completed'
+  time_spent_seconds: number
+}
+
 // ─── Sessions ─────────────────────────────────────────────────────────────────
 
 export async function createSession(preConfidence?: number, scenarioType?: 'worst_case' | 'best_case'): Promise<SessionCreateResponse> {
@@ -30,6 +49,9 @@ export async function createSession(preConfidence?: number, scenarioType?: 'wors
   return res.json() as Promise<SessionCreateResponse>
 }
 
+// src/lib/api.ts
+// src/lib/api.ts
+
 export async function completeSession(
   sessionId: string,
   interactions: CardInteraction[],
@@ -41,19 +63,42 @@ export async function completeSession(
     transition_reflection?: string | null
   }
 ): Promise<CompleteSessionResponse> {
+  // Ensure every interaction item has valid enum strings and integer numbers
+  const sanitizedInteractions = (interactions || []).map((item, index, arr) => ({
+    ...item,
+    user_questions: item.user_questions || '',
+    action_taken: item.action_taken || (index === arr.length - 1 ? 'completed' : 'next_step'),
+    time_spent_seconds: typeof item.time_spent_seconds === 'number' && item.time_spent_seconds >= 0
+      ? Math.round(item.time_spent_seconds)
+      : 0,
+  }))
+
   const payload = {
-    interactions,
-    phase_evaluations: phaseEvaluations,
-    ...(postEvaluations || {})
+    interactions: sanitizedInteractions,
+    phase_evaluations: phaseEvaluations || [],
+    ...(postEvaluations ? {
+      post_confidence: postEvaluations.post_confidence ? Number(postEvaluations.post_confidence) : 5,
+      post_satisfaction: postEvaluations.post_satisfaction ? Number(postEvaluations.post_satisfaction) : 5,
+      post_cognitive_load: postEvaluations.post_cognitive_load ? Number(postEvaluations.post_cognitive_load) : 5,
+      transition_reflection: postEvaluations.transition_reflection?.trim() || null,
+    } : {})
   }
+
   const res = await fetch(`${API_URL}/api/sessions/${sessionId}/complete`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   })
+
   if (!res.ok) {
-    throw new Error(`Failed to complete session: ${res.status} ${res.statusText}`)
+    const errorData = await res.json().catch(() => null)
+    const detailMessage = errorData?.detail
+      ? JSON.stringify(errorData.detail)
+      : `${res.status} ${res.statusText}`
+
+    throw new Error(`Failed to complete session: ${detailMessage}`)
   }
+
   return res.json() as Promise<CompleteSessionResponse>
 }
 
