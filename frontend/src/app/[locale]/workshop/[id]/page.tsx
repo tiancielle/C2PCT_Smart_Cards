@@ -2,7 +2,7 @@
 
 import { useEffect, useState, use } from 'react'
 import { useRouter } from 'next/navigation'
-import { useTranslations, useLocale } from 'next-intl'
+import { useLocale } from 'next-intl'
 import { motion } from 'framer-motion'
 import { useAuthStore } from '@/store/useAuthStore'
 import { fetchWorkshopDetails, inviteToWorkshop, startWorkshopSession, fetchActiveWorkshopSessions } from '@/lib/api'
@@ -13,14 +13,15 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
   const router = useRouter()
   const { user, token, isAuthenticated } = useAuthStore()
   
-  const [workshop, setWorkshop] = useState<any>(null)
-  const [activeSessions, setActiveSessions] = useState<any[]>([])
+  const [workshop, setWorkshop] = useState<Record<string, unknown> | null>(null)
+  const [activeSessions, setActiveSessions] = useState<Record<string, unknown>[]>([])
   const [inviteEmail, setInviteEmail] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isHydrated, setIsHydrated] = useState(false)
 
   useEffect(() => {
+    // eslint-disable-next-line
     setIsHydrated(true)
   }, [])
 
@@ -32,6 +33,7 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
     if (isHydrated && token) {
       loadData()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isHydrated, isAuthenticated, token, workshopId])
 
   async function loadData() {
@@ -42,8 +44,8 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
       const sessions = await fetchActiveWorkshopSessions(token!, workshopId)
       setActiveSessions(sessions)
       setError(null)
-    } catch (err: any) {
-      setError(err.message)
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : String(err))
     } finally {
       setLoading(false)
     }
@@ -56,8 +58,8 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
       await inviteToWorkshop(token, workshopId, inviteEmail)
       setInviteEmail('')
       loadData()
-    } catch (err: any) {
-      alert(err.message)
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : String(err))
     }
   }
 
@@ -66,7 +68,7 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
     try {
       const { session_id } = await startWorkshopSession(token, workshopId)
       router.push(`/${locale}/group?sessionId=${session_id}&workshopId=${workshopId}`)
-    } catch (err: any) {
+    } catch {
       alert("Failed to start session")
     }
   }
@@ -140,7 +142,7 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
             <h2 className="text-xl font-bold mb-4" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>Team Members</h2>
             
             <div className="space-y-3 mb-6">
-              {workshop.participants.map((p: any) => (
+              {(workshop.participants as Array<{ user_id: string; email: string; role: string }>).map((p: { user_id: string; email: string; role: string }) => (
                 <div key={p.user_id} className="flex justify-between items-center py-2 border-b last:border-0" style={{ borderColor: 'var(--border-subtle)' }}>
                   <span className="text-sm" style={{ color: 'var(--text-primary)' }}>{p.email}</span>
                   <span className="text-xs px-2 py-1 rounded" style={{ background: p.role === 'admin' ? 'rgba(124,58,237,0.2)' : 'transparent', color: p.role === 'admin' ? '#a78bfa' : 'var(--text-muted)' }}>
@@ -173,7 +175,7 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
             {isAdmin && workshop.invitations.length > 0 && (
               <div className="mt-6">
                 <h3 className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>Pending Invites</h3>
-                {workshop.invitations.map((inv: any) => (
+                {(workshop.invitations as Array<{ id: string; email: string; status: string }>).map((inv: { id: string; email: string; status: string }) => (
                   <div key={inv.id} className="text-xs py-1" style={{ color: 'var(--text-secondary)' }}>
                     {inv.email} <span className="opacity-50">({inv.status})</span>
                   </div>

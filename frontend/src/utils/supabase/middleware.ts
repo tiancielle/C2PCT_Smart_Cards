@@ -12,6 +12,7 @@ export const createClient = (request: NextRequest) => {
     },
   });
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const supabase = createServerClient(
     supabaseUrl!,
     supabaseKey!,

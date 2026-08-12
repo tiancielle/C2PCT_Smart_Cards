@@ -4,11 +4,12 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import { AnimatePresence, motion } from 'framer-motion'
-import { fetchCards, submitToCoach, completeSession, createSession } from '@/lib/api'
+import { getFacilitatorMessage, getCoachMessage, getCreativityMessage, fetchCards, completeSession, createSession } from '@/lib/api'
 import { useAudioRecorder } from '@/lib/useAudioRecorder'
 import { useAuthStore } from '@/store/useAuthStore'
-import { useAgentChat } from '@/hooks/useAgentChat'
-import AgentChatPanel from '@/components/chat/AgentChatPanel'
+import FacilitatorModal from '@/components/chat/FacilitatorModal'
+import CoachMenu from '@/components/chat/CoachMenu'
+import AgentResponseDrawer, { AgentRoleType } from '@/components/chat/AgentResponseDrawer'
 import {
   PHASE_DECK_INFO,
   PHASE_ORDER,
@@ -108,8 +109,13 @@ export default function CardsPage() {
   const { isAuthenticated } = useAuthStore()
   const { isRecording, isUploading, startRecording, stopRecording, error: audioError } = useAudioRecorder(sessionId)
 
-  const { messages, isTyping, sendMessage, clearMessages } = useAgentChat(sessionId || '')
-  const [isChatOpen, setIsChatOpen] = useState(false)
+  const [isFacilitatorOpen, setIsFacilitatorOpen] = useState(false)
+  const [facilitatorContent, setFacilitatorContent] = useState('')
+  const [isCoachMenuOpen, setIsCoachMenuOpen] = useState(false)
+  const [isResponseDrawerOpen, setIsResponseDrawerOpen] = useState(false)
+  const [responseAgentType, setResponseAgentType] = useState<AgentRoleType>(null)
+  const [responseContent, setResponseContent] = useState('')
+  const [agentLoading, setAgentLoading] = useState(false)
 
   const [loadingCards, setLoadingCards] = useState(!cards)
   const [submittingCoach, setSubmittingCoach] = useState(false)
@@ -167,6 +173,29 @@ export default function CardsPage() {
     }
   }, [sessionId, isCompleted, router, locale])
 
+  // Trigger Facilitator on phase change
+  useEffect(() => {
+    if (!isHydrated || !sessionId || !currentPhase) return
+    
+    // Don't show pop-up if we are showing evaluations or transitions
+    if (showPreEval || showPhaseEval || showTransition) return
+
+    async function triggerFacilitator() {
+      setAgentLoading(true)
+      setIsFacilitatorOpen(true)
+      try {
+        const res = await getFacilitatorMessage(sessionId!, currentPhase)
+        setFacilitatorContent(res.message)
+      } catch (err) {
+        console.error(err)
+        setFacilitatorContent("Bienvenue dans cette nouvelle phase. Prenez le temps d'analyser la situation.")
+      } finally {
+        setAgentLoading(false)
+      }
+    }
+    triggerFacilitator()
+  }, [currentPhase, isHydrated, sessionId, showPreEval, showPhaseEval, showTransition])
+
   useEffect(() => {
     if (!cards) {
       fetchCards()
@@ -190,7 +219,6 @@ export default function CardsPage() {
   const currentCardNumber = (phaseCardIndices[currentPhase] ?? 0) + 1
   const seenInPhase = currentCardNumber
   const isInputValid = currentRating !== 'none' && currentAnswer.trim() !== ''
-  const hasCoachResponded = aiFeedback !== null
 
   useEffect(() => {
     if (!currentCard) {
@@ -235,31 +263,35 @@ export default function CardsPage() {
     return null
   }
 
-  async function handleAskCoach() {
-    if (!sessionId) {
-      return
-    }
-    if (!isInputValid) {
-      setError(t('validation'))
-      return
-    }
-
-    const elapsed = stopTimer()
-    const interaction = buildCurrentInteraction('next_step', elapsed)
-    if (!interaction) {
-      return
-    }
-
-    setSubmittingCoach(true)
-    setError(null)
-    setIsChatOpen(true)
+  async function handleCoachStrategy(strategyName: string) {
+    if (!sessionId) return
+    setAgentLoading(true)
+    setIsResponseDrawerOpen(true)
+    setResponseAgentType('coach')
     try {
-      await sendMessage({ interaction })
-      setAiFeedback('true') // Marks as responded to enable Next Card / Next Phase
+      const res = await getCoachMessage(sessionId, currentPhase, strategyName, currentAnswer)
+      setResponseContent(res.message)
     } catch (err) {
-      setError(t('error_save'))
+      console.error(err)
+      setResponseContent("Désolé, je n'ai pas pu générer de conseil pour le moment.")
     } finally {
-      setSubmittingCoach(false)
+      setAgentLoading(false)
+    }
+  }
+
+  async function handleEnlightenMe() {
+    if (!sessionId || !currentCard) return
+    setAgentLoading(true)
+    setIsResponseDrawerOpen(true)
+    setResponseAgentType('creativity')
+    try {
+      const res = await getCreativityMessage(sessionId, currentPhase, currentCard.question_text)
+      setResponseContent(res.message)
+    } catch (err) {
+      console.error(err)
+      setResponseContent("Désolé, je n'ai pas pu générer de perspective créative pour le moment.")
+    } finally {
+      setAgentLoading(false)
     }
   }
 
@@ -324,7 +356,7 @@ export default function CardsPage() {
   }
 
   function handleNextStep() {
-    if (!hasCoachResponded) {
+    if (!isInputValid) {
       setError(t('validation'))
       return
     }
@@ -796,8 +828,17 @@ export default function CardsPage() {
 
                   <div className="relative mb-6 flex-1">
                     <div aria-hidden className="absolute right-0 top-0 h-32 w-32 rounded-full opacity-20" style={{ background: `radial-gradient(circle at top right, ${phaseInfo.color}, transparent 70%)` }} />
-                    <div className="relative text-[clamp(22px,3.1vw,30px)] leading-[1.35] tracking-[-0.01em]" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
-                      {currentCard.question_text}
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="relative text-[clamp(22px,3.1vw,30px)] leading-[1.35] tracking-[-0.01em]" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
+                        {currentCard.question_text}
+                      </div>
+                      <button
+                        onClick={handleEnlightenMe}
+                        className="flex-shrink-0 flex items-center justify-center w-12 h-12 rounded-full bg-orange-100 text-orange-500 hover:bg-orange-200 hover:scale-105 transition-transform shadow-sm"
+                        title="Éclairez-moi (Agent Créativité)"
+                      >
+                        <span className="text-xl">💡</span>
+                      </button>
                     </div>
                   </div>
 
@@ -857,7 +898,7 @@ export default function CardsPage() {
                 value={currentAnswer}
                 onChange={(event) => setCurrentAnswer(event.target.value)}
                 placeholder={t('answer_placeholder')}
-                disabled={hasCoachResponded || submittingCoach}
+                disabled={submitting}
                 className="min-h-[120px] w-full resize-y rounded-[14px] border px-4 py-3 text-sm leading-[1.55] outline-none transition-colors placeholder:opacity-70 disabled:cursor-not-allowed disabled:opacity-70"
                 style={{ background: '#fff', color: 'var(--text-primary)', borderColor: 'var(--line)' }}
               />
@@ -866,7 +907,7 @@ export default function CardsPage() {
                 value={currentQuestions}
                 onChange={(event) => setCurrentQuestions(event.target.value)}
                 placeholder="Questions soulevées par cette carte (optionnel)..."
-                disabled={hasCoachResponded || submittingCoach}
+                disabled={submitting}
                 className="mt-4 min-h-[90px] w-full resize-y rounded-[14px] border px-4 py-3 text-sm leading-[1.55] outline-none transition-colors placeholder:opacity-70 disabled:cursor-not-allowed disabled:opacity-70"
                 style={{ background: '#fff', color: 'var(--text-primary)', borderColor: 'var(--line)' }}
               />
@@ -878,7 +919,7 @@ export default function CardsPage() {
                   </p>
                   <RatingPill
                     active={currentRating === 'like'}
-                    disabled={hasCoachResponded || submittingCoach}
+                    disabled={submitting}
                     label={t('useful')}
                     emoji="👍"
                     activeColor="#10b981"
@@ -886,71 +927,49 @@ export default function CardsPage() {
                   />
                   <RatingPill
                     active={currentRating === 'dislike'}
-                    disabled={hasCoachResponded || submittingCoach}
+                    disabled={submitting}
                     label={t('not_useful')}
                     emoji="👎"
                     activeColor="#ef4444"
                     onClick={() => setCurrentRating(currentRating === 'dislike' ? 'none' : 'dislike')}
                   />
                 </div>
-                <button
-                  id="save-answer-btn"
-                  onClick={() => setError(null)}
-                  className="rounded-full border px-4 py-2.5 text-sm font-semibold transition-colors"
-                  style={{ background: 'var(--ink)', color: 'var(--cream)', borderColor: 'var(--ink)', fontFamily: 'var(--font-display)' }}
-                >
-                  {t('save_answer_btn')}
-                </button>
               </div>
 
-              <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-                {!hasCoachResponded ? (
+              <div className="mt-6 flex flex-col sm:flex-row items-center gap-3">
+                <motion.button
+                  id="btn-stuck"
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={() => setIsCoachMenuOpen(true)}
+                  className="w-full sm:w-auto rounded-full border px-5 py-3.5 text-sm font-bold transition-all shadow-sm"
+                  style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#2563eb' }}
+                >
+                  Je suis bloqué 🧠
+                </motion.button>
+                <div className="flex-1 flex gap-3 w-full">
                   <motion.button
-                    id="btn-ask-coach"
-                    whileHover={{ scale: isInputValid ? 1.01 : 1 }}
-                    whileTap={{ scale: isInputValid ? 0.98 : 1 }}
-                    onClick={handleAskCoach}
-                    disabled={!isInputValid || submittingCoach}
-                    className="flex-1 rounded-full px-5 py-3.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-                    style={{ background: 'var(--ink)', boxShadow: '0 4px 24px rgba(44,38,32,0.18)', fontFamily: 'var(--font-display)' }}
+                    id="btn-new-card"
+                    whileHover={{ scale: 1.01 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={handleNewCard}
+                    className="flex-1 rounded-full border px-5 py-3.5 text-sm font-semibold transition-colors"
+                    style={{ background: 'var(--paper)', borderColor: 'var(--line)', color: 'var(--text-secondary)' }}
                   >
-                    {submittingCoach ? (
-                      <span className="flex items-center justify-center gap-2">
-                        <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden>
-                          <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" className="opacity-25" />
-                          <path d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" fill="currentColor" className="opacity-75" />
-                        </svg>
-                        {t('getting_feedback')}
-                      </span>
-                    ) : (
-                      t('ask_coach')
-                    )}
+                    {t('new_card')}
                   </motion.button>
-                ) : (
-                  <>
-                    <motion.button
-                      id="btn-new-card"
-                      whileHover={{ scale: 1.01 }}
-                      whileTap={{ scale: 0.98 }}
-                      onClick={handleNewCard}
-                      className="flex-1 rounded-full border px-5 py-3.5 text-sm font-semibold transition-colors"
-                      style={{ background: 'var(--paper)', borderColor: 'var(--line)', color: 'var(--text-secondary)' }}
-                    >
-                      {t('new_card')}
-                    </motion.button>
-                    <motion.button
-                      id="btn-next-step"
-                      whileHover={{ scale: 1.01 }}
-                      whileTap={{ scale: 0.98 }}
-                      onClick={handleNextStep}
-                      disabled={submitting}
-                      className="flex-1 rounded-full px-5 py-3.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-                      style={{ background: phaseInfo.color, boxShadow: `0 4px 24px ${phaseInfo.color}26`, fontFamily: 'var(--font-display)' }}
-                    >
-                      {submitting ? t('saving') : currentPhaseIndex === PHASE_ORDER.length - 1 ? t('finish') : t('next_step')}
-                    </motion.button>
-                  </>
-                )}
+                  <motion.button
+                    id="btn-next-step"
+                    whileHover={{ scale: 1.01 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={handleNextStep}
+                    disabled={submitting}
+                    className="flex-1 rounded-full px-5 py-3.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                    style={{ background: phaseInfo.color, boxShadow: `0 4px 24px ${phaseInfo.color}26`, fontFamily: 'var(--font-display)' }}
+                  >
+                    {submitting ? t('saving') : currentPhaseIndex === PHASE_ORDER.length - 1 ? t('finish') : t('next_step')}
+                  </motion.button>
+                </div>
               </div>
 
               {error && (
@@ -994,11 +1013,23 @@ export default function CardsPage() {
       </main>
     </>
   )}
-      <AgentChatPanel 
-        isOpen={isChatOpen} 
-        onClose={() => setIsChatOpen(false)} 
-        messages={messages} 
-        isTyping={isTyping} 
+      <FacilitatorModal
+        isOpen={isFacilitatorOpen}
+        onClose={() => setIsFacilitatorOpen(false)}
+        content={facilitatorContent}
+        isLoading={agentLoading}
+      />
+      <CoachMenu
+        isOpen={isCoachMenuOpen}
+        onClose={() => setIsCoachMenuOpen(false)}
+        onSelectStrategy={handleCoachStrategy}
+      />
+      <AgentResponseDrawer
+        isOpen={isResponseDrawerOpen}
+        onClose={() => setIsResponseDrawerOpen(false)}
+        agentType={responseAgentType}
+        content={responseContent}
+        isLoading={agentLoading}
       />
     </div>
   )

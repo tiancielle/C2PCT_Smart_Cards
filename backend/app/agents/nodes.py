@@ -5,14 +5,9 @@ Each node takes the full AgentState, calls the LLM with the appropriate
 system prompt, and returns a partial state update.
 """
 
-from __future__ import annotations
-
-import json
 import logging
+from langchain_core.messages import SystemMessage, HumanMessage
 
-from langchain_core.messages import AIMessage, SystemMessage, HumanMessage
-
-from app.agents.state import AgentState
 from app.agents.prompts import (
     FACILITATOR_SYSTEM,
     COACH_SYSTEM,
@@ -23,163 +18,57 @@ from app.agents.llm import get_llm
 
 logger = logging.getLogger(__name__)
 
-
-def _format_prompt(template: str, state: AgentState) -> str:
-    """Inject state variables into a prompt template."""
-    phase_label = PHASE_LABELS_EN.get(state["c2pct_phase"], state["c2pct_phase"])
-    return template.format(
-        c2pct_phase=phase_label,
-        card_question=state.get("card_question", ""),
-        user_answer=state.get("user_answer", ""),
-    )
-
-
-async def facilitator_node(state: AgentState) -> dict:
-    """
-    Facilitator (Supervisor) — analyzes the user's answer and decides
-    which specialist agent should handle the response.
-
-    Returns: partial state with `route_to` set to "coach" or "creativity".
-    """
+async def generate_facilitator_message(current_phase: str) -> str:
+    """Generate a welcoming message for a new phase."""
     llm = get_llm()
     if llm is None:
-        # Fallback: default to coach when no LLM is available
-        return {"route_to": "coach"}
+        return f"Bienvenue dans la phase : {PHASE_LABELS_EN.get(current_phase, current_phase)}. Concentrez-vous sur les objectifs de cette étape."
 
-    system_prompt = _format_prompt(FACILITATOR_SYSTEM, state)
+    phase_label = PHASE_LABELS_EN.get(current_phase, current_phase)
+    system_prompt = FACILITATOR_SYSTEM.format(c2pct_phase=phase_label)
 
     try:
-        response = await llm.ainvoke([
-            SystemMessage(content=system_prompt),
-            HumanMessage(content=state.get("user_answer", "")),
-        ])
-
-        # Parse the JSON response
-        content = response.content.strip()
-        # Handle markdown-wrapped JSON (```json ... ```)
-        if content.startswith("```"):
-            content = content.split("```")[1]
-            if content.startswith("json"):
-                content = content[4:]
-            content = content.strip()
-
-        parsed = json.loads(content)
-        route = parsed.get("route_to", "coach")
-
-        if route not in ("coach", "creativity"):
-            logger.warning(f"Facilitator returned invalid route: {route}, defaulting to coach")
-            route = "coach"
-
-        logger.info(f"Facilitator routed to: {route}")
-        return {"route_to": route}
-
+        response = await llm.ainvoke([SystemMessage(content=system_prompt)])
+        return response.content
     except Exception as e:
         logger.error(f"Facilitator node error: {e}")
-        return {"route_to": "coach"}
+        return "Prenez un instant pour lire les objectifs de cette nouvelle phase."
 
-
-async def coach_node(state: AgentState) -> dict:
-    """
-    Coach Cognitif — provides structured feedback on the user's reasoning,
-    identifies gaps, and recommends C2PCT strategies.
-    """
+async def generate_coach_message(current_phase: str, strategy_name: str, user_answer: str | None) -> str:
+    """Generate targeted advice based on a selected strategy."""
     llm = get_llm()
     if llm is None:
-        return {
-            "messages": [AIMessage(content=_mock_coach_feedback(state), name="coach")],
-        }
+        return f"Vous avez choisi la stratégie **{strategy_name}**. Essayez de l'appliquer à votre réflexion actuelle pour débloquer la situation."
 
-    system_prompt = _format_prompt(COACH_SYSTEM, state)
+    phase_label = PHASE_LABELS_EN.get(current_phase, current_phase)
+    system_prompt = COACH_SYSTEM.format(
+        c2pct_phase=phase_label,
+        strategy_name=strategy_name,
+        user_answer=user_answer or "Aucune réponse pour le moment."
+    )
 
     try:
-        response = await llm.ainvoke([
-            SystemMessage(content=system_prompt),
-            HumanMessage(content=state.get("user_answer", "")),
-        ])
-        response.name = "coach"
-        return {"messages": [response]}
-
+        response = await llm.ainvoke([SystemMessage(content=system_prompt)])
+        return response.content
     except Exception as e:
         logger.error(f"Coach node error: {e}")
-        return {
-            "messages": [AIMessage(content=_mock_coach_feedback(state), name="coach")],
-        }
+        return f"Une erreur est survenue, mais la stratégie **{strategy_name}** reste un excellent choix. Prenez du recul et essayez de l'appliquer."
 
-
-async def creativity_node(state: AgentState) -> dict:
-    """
-    Agent Créativité — stimulates divergent thinking and proposes
-    creative alternatives when the user's reasoning is too conventional.
-    """
+async def generate_creativity_message(current_phase: str, card_text: str) -> str:
+    """Generate creative alternatives for a specific card."""
     llm = get_llm()
     if llm is None:
-        return {
-            "messages": [AIMessage(content=_mock_creativity_feedback(state), name="creativity")],
-        }
+        return "Avez-vous pensé à aborder ce problème sous un angle complètement opposé ? Parfois, inverser la situation révèle la solution."
 
-    system_prompt = _format_prompt(CREATIVITY_SYSTEM, state)
+    phase_label = PHASE_LABELS_EN.get(current_phase, current_phase)
+    system_prompt = CREATIVITY_SYSTEM.format(
+        c2pct_phase=phase_label,
+        card_text=card_text
+    )
 
     try:
-        response = await llm.ainvoke([
-            SystemMessage(content=system_prompt),
-            HumanMessage(content=state.get("user_answer", "")),
-        ])
-        response.name = "creativity"
-        return {"messages": [response]}
-
+        response = await llm.ainvoke([SystemMessage(content=system_prompt)])
+        return response.content
     except Exception as e:
         logger.error(f"Creativity node error: {e}")
-        return {
-            "messages": [AIMessage(content=_mock_creativity_feedback(state), name="creativity")],
-        }
-
-
-# ─── Mock fallbacks (used when no LLM is configured) ────────────────────────
-
-def _mock_coach_feedback(state: AgentState) -> str:
-    """Generate mock coaching feedback based on answer length and phase."""
-    answer = state.get("user_answer", "")
-    phase = state.get("c2pct_phase", "")
-    word_count = len(answer.split())
-
-    if word_count == 0:
-        return (
-            "Take a moment to write down your thoughts. "
-            "Even a rough first idea can reveal important paths."
-        )
-    elif word_count < 10:
-        return (
-            "Good start! Try to deepen your reasoning. "
-            "The « Guess and Test » strategy might help: "
-            "formulate an hypothesis and test it systematically."
-        )
-    else:
-        phase_tips = {
-            "understand": (
-                "Good problem analysis. Have you identified all the constraints? "
-                "Try the « Simplify the Problem » strategy to isolate the essentials."
-            ),
-            "decompose": (
-                "Solid decomposition. How does each sub-part interact with the others? "
-                "The « Make a Drawing » strategy could clarify dependencies."
-            ),
-            "structure": (
-                "Good structuring. Have you considered extreme cases? "
-                "The « Consider Extreme Cases » strategy strengthens robustness."
-            ),
-        }
-        return phase_tips.get(
-            phase,
-            "Deep reflection. How could you apply "
-            "this learning to a similar problem in another domain?"
-        )
-
-
-def _mock_creativity_feedback(state: AgentState) -> str:
-    """Generate mock creativity feedback."""
-    return (
-        "What if you approached the problem backwards? "
-        "Imagine the ideal solution already exists — "
-        "what characteristics would it have? "
-        "This inversion technique can open up surprising perspectives."
-    )
+        return "L'innovation naît de la contrainte. Que feriez-vous si vous n'aviez qu'une minute pour résoudre cette carte ?"

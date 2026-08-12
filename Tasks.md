@@ -63,20 +63,18 @@ _Exposer le cerveau LangGraph pour une communication fluide en temps réel avec 
 - [x] **Backend - Payload Enrichi :** Configurer les réponses de l'API pour inclure les métadonnées de l'agent actif (`agent_type: "facilitator" | "coach" | "creativity"`) en plus du texte.
 - [x] **Frontend - Hook de Communication :** Implémenter le custom hook `useAgentChat.ts` pour gérer l'historique des messages, la réception du flux textuel et les états de chargement de l'IA.
 
-### Phase 7 : Interface Visuelle des Agents (UI)
+### Phase 7 : Interface Visuelle Contextuelle des Agents (UI/UX)
+*Remplacer le chat classique par des interventions interactives et ciblées.*
 
-_Créer une expérience utilisateur permettant d'identifier immédiatement quel agent interagit._
+- [ ] **Frontend - Agent Facilitateur (L'Assistant Pop-up) :** Créer un système de modales non-bloquantes (façon "Uno assistant") qui s'affichent automatiquement lors des changements de phase. L'interface doit présenter les objectifs de l'étape courante, guider l'utilisateur et introduire les cartes de manière ludique.
+- [ ] **Frontend - Agent Coach (Bouton "Je suis bloqué") :** Implémenter un bouton "Got stuck" toujours visible dans l'espace de jeu. 
+- [ ] **Frontend - Menu des Stratégies (Coach) :** Créer le menu de sélection qui s'ouvre après avoir cliqué sur "Got stuck". Il doit afficher les 12 techniques C2PCT (Guess and Test, Make a Drawing, Use a Variable, etc.) de manière claire et cliquable.
+- [ ] **Frontend - Agent Créativité (Bouton "Éclairez-moi") :** Ajouter un bouton contextuel "Enlighten me" (icône ampoule) attaché *directement* à l'interface de la carte active sur le plateau.
 
-- [x] **Frontend - Composant `AgentChatPanel` :** Développer le panneau de discussion latéral (collapsible/responsive) superposé à l'espace de jeu.
-- [x] **Frontend - Thèmes Visuels Spécifiques :** Implémenter des designs distincts (couleurs, icônes/avatars) pour :
-  - 🔵 Le Facilitateur (UI neutre orientée guidage et étapes).
-  - 🧠 Le Coach Cognitif (UI analytique de détection des biais).
-  - 💡 L'Agent Créativité (UI dynamique et inspirante).
-- [x] **Frontend - Rendu Texte Avancé :** Intégrer `react-markdown` pour afficher proprement la syntaxe Markdown générée par le modèle LLM (puces, listes, texte en gras).
+### Phase 8 : Flux Logique & Exécution des Actions Agents
+*Connecter ces nouveaux boutons aux bons nœuds LangGraph avec le bon contexte.*
 
-### Phase 8 : Composants Interactifs & Stratégies C2PCT
-
-_Traduire les recommandations du Coach et du Facilitateur en actions concrètes manipulables sur le plateau._
-
-- [x] **Frontend - Composant `StrategyCard` :** Créer une interface visuelle spécifique au sein du chat pour formater et mettre en valeur les 12 stratégies (Guess and Test, Make a Drawing, Solve an Equation, etc.) lorsqu'elles sont poussées par le Coach.
-- [x] **Frontend - Action "Ajout de Carte" :** Permettre aux agents de lier des "cartes pertinentes" dans leurs réponses via des boutons interactifs, permettant à l'utilisateur d'ajouter ces cartes directement sur son plateau de jeu d'un simple clic.
+- [ ] **Frontend/Backend - Déclencheurs du Facilitateur :** Câbler le frontend pour qu'il appelle le nœud `Facilitateur` de LangGraph à chaque changement d'état du jeu (ex: passage de la Phase Comprendre à la Phase Décomposer) afin de générer le texte du pop-up d'assistance.
+- [ ] **Frontend/Backend - Flux du Coach Cognitif :** Configurer la requête API pour que, lorsque l'utilisateur sélectionne une technique dans le menu "Got stuck" (ex: *Make a List*), le backend instruise le Coach IA d'utiliser *strictement* cette méthode pour formuler son aide.
+- [ ] **Frontend/Backend - Flux de l'Agent Créativité :** Câbler le bouton "Enlighten me" pour qu'il envoie automatiquement à l'Agent Créativité (via l'API) le contenu de la *carte spécifique* que l'utilisateur est en train de regarder, afin de générer des idées alternatives hyper-ciblées.
+- [ ] **Frontend - Affichage des Résultats :** Créer la modale ou le tiroir (drawer) qui affichera la réponse finale générée par le Coach ou l'Agent Créativité après avoir cliqué sur leurs boutons respectifs.

@@ -9,7 +9,6 @@ from app.core.config import settings
 from app.core.redis import redis_manager
 from app.api.router import router
 from app.api.auth_router import router as auth_router
-from app.api import stream_router
 import app.db.models  # noqa: F401 — registers ORM models with Base.metadata
 
 @asynccontextmanager
@@ -42,7 +41,6 @@ app.add_middleware(
 # ─── Routers ──────────────────────────────────────────────────────────────────
 app.include_router(router)        # /api/* (cards, sessions)
 app.include_router(auth_router)   # /auth/register, /auth/login, /auth/me
-app.include_router(stream_router.router)
 from app.api.ws_router import router as ws_router
 app.include_router(ws_router, prefix="/api") # /api/ws/*
 from app.api.admin_router import router as admin_router

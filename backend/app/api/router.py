@@ -219,93 +219,81 @@ def complete_session(
     )
 
 
-# ─── POST /api/sessions/{session_id}/coach ────────────────────────────────────
+# ─── AGENT ENDPOINTS ─────────────────────────────────────────────────────────
 
-import logging as _logging
-_coach_logger = _logging.getLogger(__name__)
+from app.schemas.ai import (
+    FacilitatorRequest, FacilitatorResponse,
+    CoachRequest, CoachResponse,
+    CreativityRequest, CreativityResponse
+)
+from app.agents.nodes import (
+    generate_facilitator_message,
+    generate_coach_message,
+    generate_creativity_message
+)
 
 @router.post(
-    "/sessions/{session_id}/coach",
+    "/sessions/{session_id}/agent/facilitator",
+    response_model=FacilitatorResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get Facilitator intro for a phase",
+)
+async def get_facilitator_message(
+    session_id: uuid.UUID,
+    payload: FacilitatorRequest,
+    db: DbDep,
+):
+    session = crud.get_session(db, session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    
+    msg = await generate_facilitator_message(payload.current_phase)
+    return FacilitatorResponse(message=msg)
+
+
+@router.post(
+    "/sessions/{session_id}/agent/coach",
     response_model=CoachResponse,
     status_code=status.HTTP_200_OK,
-    summary="Submit an interaction and get AI Cognitive Coach feedback",
-    description=(
-        "Saves the user's answer incrementally to the session's JSONB array, "
-        "then runs the LangGraph multi-agent pipeline (Facilitator → Coach/Creativity) "
-        "to generate contextual AI feedback. Falls back to rule-based feedback "
-        "if the LLM is unavailable."
-    ),
+    summary="Get Coach advice for a specific strategy",
 )
-def get_coaching_feedback(
+async def get_coach_message(
     session_id: uuid.UUID,
     payload: CoachRequest,
     db: DbDep,
-) -> CoachResponse:
+):
     session = crud.get_session(db, session_id)
-    if session is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Session {session_id} not found.",
-        )
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
     
-    if session.completed_at is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Session {session_id} is already completed.",
-        )
+    msg = await generate_coach_message(
+        payload.current_phase, 
+        payload.strategy_name, 
+        payload.user_answer
+    )
+    return CoachResponse(message=msg)
 
-    # 1. Save interaction incrementally
-    crud.add_interaction(db, session, payload.interaction)
 
-    # 2. Run LangGraph multi-agent pipeline
-    answer = payload.interaction.user_answer or ""
-    phase = payload.interaction.phase
-    card_question = payload.interaction.card_id  # card_id serves as context
-
-    try:
-        from app.agents.graph import compiled_graph
-        from langchain_core.messages import HumanMessage
-
-        initial_state = {
-            "messages": [HumanMessage(content=answer)],
-            "c2pct_phase": phase,
-            "user_answer": answer,
-            "card_question": card_question or "",
-            "selected_cards": [],
-            "session_metadata": {
-                "session_id": str(session_id),
-                "scenario_type": getattr(session, "scenario_type", "worst_case"),
-            },
-            "route_to": "",
-        }
-
-        result = compiled_graph.invoke(initial_state)
-
-        # Extract the last AI message from the result
-        messages = result.get("messages", [])
-        if messages:
-            last_msg = messages[-1]
-            feedback = getattr(last_msg, "content", str(last_msg))
-        else:
-            feedback = "Continuez votre réflexion, vous êtes sur la bonne voie !"
-
-        _coach_logger.info(
-            f"LangGraph coach response for session {session_id} "
-            f"(routed to: {result.get('route_to', 'unknown')})"
-        )
-
-    except Exception as e:
-        _coach_logger.error(f"LangGraph pipeline error: {e}. Using fallback.")
-        # Fallback to simple rule-based feedback
-        word_count = len(answer.split())
-        if word_count == 0:
-            feedback = "Prenez un moment pour écrire vos réflexions. Même une première idée approximative peut révéler des pistes importantes."
-        elif word_count < 10:
-            feedback = "Bon début ! Essayez d'approfondir votre raisonnement. Quel aspect du problème mérite plus d'attention ?"
-        else:
-            feedback = "Bonne réflexion. Comment pourriez-vous appliquer cet apprentissage à un problème similaire ?"
-
-    return CoachResponse(ai_feedback=feedback)
+@router.post(
+    "/sessions/{session_id}/agent/creativity",
+    response_model=CreativityResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get Creativity ideas for a specific card",
+)
+async def get_creativity_message(
+    session_id: uuid.UUID,
+    payload: CreativityRequest,
+    db: DbDep,
+):
+    session = crud.get_session(db, session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    
+    msg = await generate_creativity_message(
+        payload.current_phase, 
+        payload.card_text
+    )
+    return CreativityResponse(message=msg)
 
 
 # ─── POST /api/groups ────────────────────────────────────────────────────────

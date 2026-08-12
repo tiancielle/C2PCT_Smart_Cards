@@ -31,10 +31,10 @@ interface GroupState {
   // Actions
   connect: (workshopId: string, token: string) => void
   disconnect: () => void
-  sendMessage: (action: string, payload?: any) => void
+  sendMessage: (action: string, payload?: Record<string, unknown>) => void
   
   // Handlers for incoming messages
-  _handleMessage: (msg: any) => void
+  _handleMessage: (msg: { action: string; [key: string]: unknown }) => void
   
   // Updaters (for local UI binding)
   setSharedAnswer: (answer: string) => void
@@ -75,7 +75,9 @@ export const useGroupStore = create<GroupState>((set, get) => ({
       try {
         const payload = JSON.parse(atob(token.split('.')[1]))
         clientId = payload.sub
-      } catch (e) {}
+      } catch {
+        // ignore
+      }
       
       set({ socket: ws, isConnected: true, groupId: workshopId, clientId })
     }
@@ -113,7 +115,7 @@ export const useGroupStore = create<GroupState>((set, get) => ({
     })
   },
   
-  sendMessage: (action: string, payload: any = {}) => {
+  sendMessage: (action: string, payload: Record<string, unknown> = {}) => {
     const { socket, isConnected } = get()
     if (socket && isConnected) {
       socket.send(JSON.stringify({ action, ...payload }))
@@ -136,7 +138,7 @@ export const useGroupStore = create<GroupState>((set, get) => ({
   
   setGroupVotes: (votes) => set({ groupVotes: votes }),
   
-  _handleMessage: (msg: any) => {
+  _handleMessage: (msg: { action: string; sender_id?: string; answer?: string; text?: string; [key: string]: unknown }) => {
     const { participants, chatMessages, clientId } = get()
     
     // Don't process our own broadcasted answer updates to prevent cursor jumping
@@ -151,8 +153,8 @@ export const useGroupStore = create<GroupState>((set, get) => ({
 
     switch (msg.action) {
       case 'user_joined':
-        if (!participants.includes(msg.client_id)) {
-          set({ participants: [...participants, msg.client_id] })
+        if (msg.client_id && !participants.includes(msg.client_id as string)) {
+          set({ participants: [...participants, msg.client_id as string] })
         }
         break
         
@@ -164,8 +166,8 @@ export const useGroupStore = create<GroupState>((set, get) => ({
         set({ 
           chatMessages: [...chatMessages, {
             id: Math.random().toString(36).substring(7),
-            sender_id: msg.sender_id,
-            content: msg.content,
+            sender_id: msg.sender_id || 'unknown',
+            content: (msg.content as string) || '',
             timestamp: new Date().toISOString()
           }] 
         })
@@ -188,7 +190,7 @@ export const useGroupStore = create<GroupState>((set, get) => ({
         break
 
       case 'submit_answer':
-        if (!get().participantsSubmitted.includes(msg.sender_id)) {
+        if (msg.sender_id && !get().participantsSubmitted.includes(msg.sender_id)) {
           set({ participantsSubmitted: [...get().participantsSubmitted, msg.sender_id] })
         }
         break
@@ -207,9 +209,11 @@ export const useGroupStore = create<GroupState>((set, get) => ({
         break
         
       case 'submit_vote':
-        set(state => ({
-          groupVotes: { ...state.groupVotes, [msg.sender_id]: msg.vote }
-        }))
+        if (msg.sender_id && msg.vote) {
+          set(state => ({
+            groupVotes: { ...state.groupVotes, [msg.sender_id as string]: msg.vote as 'accept' | 'reject' }
+          }))
+        }
         break
         
       case 'reject_justification':

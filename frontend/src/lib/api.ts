@@ -8,7 +8,6 @@ import type {
   CardInteraction,
   SessionCreateResponse,
   CompleteSessionResponse,
-  CoachResponse,
 } from '@/types'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
@@ -16,7 +15,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 // ─── Sessions ─────────────────────────────────────────────────────────────────
 
 export async function createSession(preConfidence?: number, scenarioType?: 'worst_case' | 'best_case'): Promise<SessionCreateResponse> {
-  const body: any = {}
+  const body: Record<string, unknown> = {}
   if (preConfidence !== undefined) body.pre_confidence = preConfidence
   if (scenarioType !== undefined) body.scenario_type = scenarioType
   
@@ -58,7 +57,7 @@ export async function completeSession(
   return res.json() as Promise<CompleteSessionResponse>
 }
 
-export async function fetchSessionResults(sessionId: string): Promise<any> {
+export async function fetchSessionResults(sessionId: string): Promise<unknown> {
   const res = await fetch(`${API_URL}/api/sessions/${sessionId}/results`, {
     method: 'GET',
     headers: { 'Content-Type': 'application/json' },
@@ -69,7 +68,7 @@ export async function fetchSessionResults(sessionId: string): Promise<any> {
   return res.json()
 }
 
-export async function uploadAudio(sessionId: string, file: File): Promise<any> {
+export async function uploadAudio(sessionId: string, file: File): Promise<unknown> {
   const formData = new FormData()
   formData.append('file', file)
   
@@ -84,19 +83,53 @@ export async function uploadAudio(sessionId: string, file: File): Promise<any> {
   return res.json()
 }
 
-export async function submitToCoach(
+export async function getFacilitatorMessage(
   sessionId: string,
-  interaction: CardInteraction,
-): Promise<CoachResponse> {
-  const res = await fetch(`${API_URL}/api/sessions/${sessionId}/coach`, {
+  currentPhase: string
+): Promise<{ message: string }> {
+  const res = await fetch(`${API_URL}/api/sessions/${sessionId}/agent/facilitator`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ interaction }),
+    body: JSON.stringify({ current_phase: currentPhase }),
   })
-  if (!res.ok) {
-    throw new Error(`Failed to get coaching feedback: ${res.status} ${res.statusText}`)
-  }
-  return res.json() as Promise<CoachResponse>
+  if (!res.ok) throw new Error(`Failed to get Facilitator message`)
+  return res.json()
+}
+
+export async function getCoachMessage(
+  sessionId: string,
+  currentPhase: string,
+  strategyName: string,
+  userAnswer?: string
+): Promise<{ message: string }> {
+  const res = await fetch(`${API_URL}/api/sessions/${sessionId}/agent/coach`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      current_phase: currentPhase,
+      strategy_name: strategyName,
+      user_answer: userAnswer || null,
+    }),
+  })
+  if (!res.ok) throw new Error(`Failed to get Coach message`)
+  return res.json()
+}
+
+export async function getCreativityMessage(
+  sessionId: string,
+  currentPhase: string,
+  cardText: string
+): Promise<{ message: string }> {
+  const res = await fetch(`${API_URL}/api/sessions/${sessionId}/agent/creativity`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      current_phase: currentPhase,
+      card_text: cardText,
+    }),
+  })
+  if (!res.ok) throw new Error(`Failed to get Creativity message`)
+  return res.json()
 }
 
 // ─── Cards ────────────────────────────────────────────────────────────────────
@@ -119,7 +152,7 @@ export async function fetchWorkshops(token: string) {
     headers: { Authorization: `Bearer ${token}` }
   })
   if (!res.ok) {
-    const err: any = new Error(`Failed to fetch workshops: ${res.status}`)
+    const err = new Error(`Failed to fetch workshops: ${res.status}`) as Error & { status?: number }
     err.status = res.status
     throw err
   }
