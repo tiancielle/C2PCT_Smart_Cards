@@ -83,7 +83,7 @@ export default function AgentResponseDrawer({ isOpen, onClose, agentType, conten
                   <p>L&apos;agent réfléchit...</p>
                 </div>
               ) : (
-                <div className="prose prose-sm dark:prose-invert max-w-none">
+                <div className="prose prose-sm max-w-none text-base">
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>
                     {content}
                   </ReactMarkdown>

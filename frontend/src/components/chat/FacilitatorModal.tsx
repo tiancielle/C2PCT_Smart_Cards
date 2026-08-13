@@ -55,7 +55,7 @@ export default function FacilitatorModal({ isOpen, onClose, content, isLoading }
                   <span className="text-sm font-medium">Préparation de l&apos;étape...</span>
                 </div>
               ) : (
-                <div className="prose prose-sm dark:prose-invert max-w-none text-base">
+                <div className="prose prose-sm max-w-none text-base">
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>
                     {content}
                   </ReactMarkdown>
