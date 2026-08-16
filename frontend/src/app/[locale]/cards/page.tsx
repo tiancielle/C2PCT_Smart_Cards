@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import { AnimatePresence, motion } from 'framer-motion'
-import { getFacilitatorMessage, getCoachMessage, getCreativityMessage, fetchCards, completeSession, createSession } from '@/lib/api'
+import { getFacilitatorMessage, startAgentConversation, fetchCards, completeSession, createSession } from '@/lib/api'
 import { useAudioRecorder } from '@/lib/useAudioRecorder'
 import { useAuthStore } from '@/store/useAuthStore'
 import FacilitatorModal from '@/components/chat/FacilitatorModal'
@@ -101,7 +101,7 @@ export default function CardsPage() {
     getCurrentPhaseIndex,
   } = useSessionStore()
 
-  const { isAuthenticated } = useAuthStore()
+  const { isAuthenticated, token } = useAuthStore()
   const { isRecording, isUploading, startRecording, stopRecording, error: audioError } = useAudioRecorder(sessionId)
 
   const [isFacilitatorOpen, setIsFacilitatorOpen] = useState(false)
@@ -109,7 +109,9 @@ export default function CardsPage() {
   const [isCoachMenuOpen, setIsCoachMenuOpen] = useState(false)
   const [isResponseDrawerOpen, setIsResponseDrawerOpen] = useState(false)
   const [responseAgentType, setResponseAgentType] = useState<AgentRoleType>(null)
-  const [responseContent, setResponseContent] = useState('')
+  // Conversation state
+  const [conversationId, setConversationId] = useState('')
+  const [initialAgentMessage, setInitialAgentMessage] = useState('')
   const [agentLoading, setAgentLoading] = useState(false)
 
   const [loadingCards, setLoadingCards] = useState(!cards)
@@ -294,32 +296,51 @@ export default function CardsPage() {
   }
 
   async function handleCoachStrategy(strategyName: string) {
-    if (!sessionId) return
+    if (!token || !currentCard) return
     setAgentLoading(true)
-    setIsResponseDrawerOpen(true)
     setResponseAgentType('coach')
+    setIsCoachMenuOpen(false)
     try {
-      const res = await getCoachMessage(sessionId, currentPhase, strategyName, currentAnswer)
-      setResponseContent(res.message)
+      const { conversation_id, message } = await startAgentConversation(
+        token,
+        'coach',
+        currentPhase,
+        { strategy_name: strategyName, user_answer: currentAnswer || '' },
+        sessionId ?? undefined,
+      )
+      setConversationId(conversation_id)
+      setInitialAgentMessage(message)
+      setIsResponseDrawerOpen(true)
     } catch (err) {
       console.error(err)
-      setResponseContent("Désolé, je n'ai pas pu générer de conseil pour le moment.")
+      setInitialAgentMessage("Désolé, je n'ai pas pu démarrer la session de coaching pour le moment.")
+      setConversationId('error')
+      setIsResponseDrawerOpen(true)
     } finally {
       setAgentLoading(false)
     }
   }
 
   async function handleEnlightenMe() {
-    if (!sessionId || !currentCard) return
+    if (!token || !currentCard) return
     setAgentLoading(true)
-    setIsResponseDrawerOpen(true)
     setResponseAgentType('creativity')
     try {
-      const res = await getCreativityMessage(sessionId, currentPhase, currentCard.question_text)
-      setResponseContent(res.message)
+      const { conversation_id, message } = await startAgentConversation(
+        token,
+        'creativity',
+        currentPhase,
+        { card_text: currentCard.question_text },
+        sessionId ?? undefined,
+      )
+      setConversationId(conversation_id)
+      setInitialAgentMessage(message)
+      setIsResponseDrawerOpen(true)
     } catch (err) {
       console.error(err)
-      setResponseContent("Désolé, je n'ai pas pu générer de perspective créative pour le moment.")
+      setInitialAgentMessage("Désolé, je n'ai pas pu démarrer la session créativité pour le moment.")
+      setConversationId('error')
+      setIsResponseDrawerOpen(true)
     } finally {
       setAgentLoading(false)
     }
@@ -1072,8 +1093,9 @@ async function handleStartBestCaseRound() {
         isOpen={isResponseDrawerOpen}
         onClose={() => setIsResponseDrawerOpen(false)}
         agentType={responseAgentType}
-        content={responseContent}
-        isLoading={agentLoading}
+        initialMessage={initialAgentMessage}
+        conversationId={conversationId}
+        token={token ?? ''}
       />
     </div>
   )

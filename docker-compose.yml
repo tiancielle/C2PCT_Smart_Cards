@@ -57,7 +57,11 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-c2pct_user}:${POSTGRES_PASSWORD:-c2pct_password}@db:5432/${POSTGRES_DB:-c2pct_db}
       REDIS_URL: redis://redis:6379/0
       ALLOWED_ORIGINS_STR: "http://localhost:3000"
-      # Point to the Ollama container running in this docker-compose stack
+      # ── LLM provider: staging → Groq (free, fast) ──────────────────────────
+      APP_ENV: "staging"
+      GROQ_API_KEY: "${GROQ_API_KEY}"
+      GROQ_MODEL: "${GROQ_MODEL:-gemma2-9b-it}"
+      # Ollama is still available in-stack as a fallback if GROQ_API_KEY is missing
       OLLAMA_BASE_URL: "http://ollama:11434"
     command: >
       bash -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"

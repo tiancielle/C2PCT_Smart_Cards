@@ -1,12 +1,10 @@
 """
 LLM factory — returns the configured ChatModel instance.
 
-Development: Gemma2 2B via Ollama (local, no API key needed).
-Production:  Google Gemini via langchain-google-genai.
-
-The APP_ENV setting controls which provider is used:
-  - "development" (default) → Ollama + gemma2:2b
-  - "production"            → Google Gemini
+Environment logic (controlled by APP_ENV):
+  - "development" → Ollama + gemma2:2b (local, free)
+  - "staging"     → Groq   + gemma2-9b-it (cloud, free tier, fast)
+  - "production"  → Google Gemini (cloud, paid)
 """
 
 from __future__ import annotations
@@ -24,12 +22,15 @@ def get_llm() -> BaseChatModel | None:
     """
     Return a configured LLM instance based on APP_ENV.
 
-    - development → ChatOllama (gemma2:2b, local)
+    - development → ChatOllama (gemma2:2b, local, free)
+    - staging     → ChatGroq  (gemma2-9b-it, cloud, free tier)
     - production  → ChatGoogleGenerativeAI (gemini, cloud)
     - returns None if the provider can't be initialized
     """
     if settings.APP_ENV == "production":
         return _get_gemini()
+    elif settings.APP_ENV == "staging":
+        return _get_groq()
     else:
         return _get_ollama()
 
@@ -80,4 +81,28 @@ def _get_gemini() -> BaseChatModel | None:
         return llm
     except Exception as e:
         logger.error(f"Failed to initialize Gemini LLM: {e}")
+        return None
+
+
+def _get_groq() -> BaseChatModel | None:
+    """Groq cloud inference — used in staging (free tier, very fast)."""
+    if not settings.GROQ_API_KEY or settings.GROQ_API_KEY == "your-groq-api-key-here":
+        logger.warning(
+            "GROQ_API_KEY is not configured. Falling back to Ollama. "
+            "Get a free key at https://console.groq.com and set it in .env."
+        )
+        return _get_ollama()
+
+    try:
+        from langchain_groq import ChatGroq
+
+        llm = ChatGroq(
+            model=settings.GROQ_MODEL,
+            api_key=settings.GROQ_API_KEY,
+            temperature=settings.LLM_TEMPERATURE,
+        )
+        logger.info(f"LLM initialized: Groq ({settings.GROQ_MODEL})")
+        return llm
+    except Exception as e:
+        logger.error(f"Failed to initialize Groq LLM: {e}")
         return None

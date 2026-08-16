@@ -647,3 +647,118 @@ class CognitiveEvent(Base):
 
     def __repr__(self) -> str:
         return f"<CognitiveEvent id={self.id} type={self.event_type} key={self.indicator_key}>"
+
+
+# ─── Agent Conversations ────────────────────────────────────────────────────────
+
+class AgentConversation(Base):
+    """
+    Stores a single multi-turn Socratic dialogue between a user and an AI agent
+    (Coach or Creativity). Each row represents one coaching session.
+    Linked to the authenticated user and their C2PCT session for research traceability.
+    """
+
+    __tablename__ = "agent_conversations"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        primary_key=True,
+        default=uuid.uuid4,
+        nullable=False,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+        comment="The authenticated user who initiated this conversation.",
+    )
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        PortableUUID(),
+        ForeignKey("sessions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+        comment="The C2PCT session this coaching was requested from.",
+    )
+    agent_type: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        comment="'coach' or 'creativity'",
+    )
+    c2pct_phase: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        comment="The C2PCT phase the user was in when they started this conversation.",
+    )
+    context: Mapped[dict] = mapped_column(
+        PortableJSONB(),
+        nullable=False,
+        default=dict,
+        comment="Agent-specific context: {strategy_name} for coach, {card_text} for creativity.",
+    )
+    concluded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        default=None,
+        comment="Set when the user clicks 'Got it now'. NULL means still in progress.",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    # ── Relationships ─────────────────────────────────────────────────────────
+    messages: Mapped[list["AgentMessage"]] = relationship(
+        "AgentMessage", back_populates="conversation", cascade="all, delete-orphan",
+        order_by="AgentMessage.created_at"
+    )
+    user: Mapped["User"] = relationship("User")
+
+    def __repr__(self) -> str:
+        return f"<AgentConversation id={self.id} agent={self.agent_type} phase={self.c2pct_phase}>"
+
+
+class AgentMessage(Base):
+    """
+    A single message (turn) in an AgentConversation.
+    role='human' for user messages, role='assistant' for agent responses.
+    """
+
+    __tablename__ = "agent_messages"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        primary_key=True,
+        default=uuid.uuid4,
+        nullable=False,
+    )
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        ForeignKey("agent_conversations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    role: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        comment="'human' or 'assistant'",
+    )
+    content: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        comment="The message text content.",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    # ── Relationships ─────────────────────────────────────────────────────────
+    conversation: Mapped["AgentConversation"] = relationship(
+        "AgentConversation", back_populates="messages"
+    )
+
+    def __repr__(self) -> str:
+        return f"<AgentMessage id={self.id} role={self.role}>"

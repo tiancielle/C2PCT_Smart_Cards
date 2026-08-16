@@ -55,15 +55,20 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
 
-    # ── LLM / Multi-Agent (Phase 4) ──────────────────────────────────────────
-    # Production (Gemini)
-    GOOGLE_API_KEY: str = ""
-    LLM_MODEL: str = "gemini-2.0-flash"
+    # ── LLM / Multi-Agent ────────────────────────────────────────────────────
     LLM_TEMPERATURE: float = 0.7
 
-    # Development (Ollama + Gemma2)
+    # Development: Ollama + Gemma2 (local, free)
     OLLAMA_MODEL: str = "gemma2:2b"
     OLLAMA_BASE_URL: str = "http://localhost:11434"
+
+    # Staging: Groq (cloud, free tier, very fast)
+    GROQ_API_KEY: str = ""
+    GROQ_MODEL: str = "gemma2-9b-it"
+
+    # Production: Google Gemini (cloud, paid)
+    GOOGLE_API_KEY: str = ""
+    LLM_MODEL: str = "gemini-2.0-flash"
 
 
 settings = Settings()

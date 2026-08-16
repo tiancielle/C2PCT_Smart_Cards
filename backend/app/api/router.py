@@ -36,7 +36,14 @@ from app.schemas.session import (
     CardCreate,
     CardUpdate,
 )
-from app.schemas.ai import CoachRequest, CoachResponse
+from app.schemas.ai import (
+    CoachRequest, CoachResponse,
+    ConversationStartRequest, ConversationStartResponse,
+    ConversationReplyRequest, ConversationReplyResponse,
+    ConversationHistoryResponse, MessageOut,
+)
+from app.api.deps import CurrentUser
+from app.db.models import AgentConversation
 
 router = APIRouter(prefix="/api", tags=["C2PCT"])
 
@@ -223,14 +230,8 @@ def complete_session(
 
 from app.schemas.ai import (
     FacilitatorRequest, FacilitatorResponse,
-    CoachRequest, CoachResponse,
-    CreativityRequest, CreativityResponse
 )
-from app.agents.nodes import (
-    generate_facilitator_message,
-    generate_coach_message,
-    generate_creativity_message
-)
+from app.agents.nodes import generate_facilitator_message
 
 @router.post(
     "/sessions/{session_id}/agent/facilitator",
@@ -249,51 +250,6 @@ async def get_facilitator_message(
     
     msg = await generate_facilitator_message(payload.current_phase)
     return FacilitatorResponse(message=msg)
-
-
-@router.post(
-    "/sessions/{session_id}/agent/coach",
-    response_model=CoachResponse,
-    status_code=status.HTTP_200_OK,
-    summary="Get Coach advice for a specific strategy",
-)
-async def get_coach_message(
-    session_id: uuid.UUID,
-    payload: CoachRequest,
-    db: DbDep,
-):
-    session = crud.get_session(db, session_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
-    
-    msg = await generate_coach_message(
-        payload.current_phase, 
-        payload.strategy_name, 
-        payload.user_answer
-    )
-    return CoachResponse(message=msg)
-
-
-@router.post(
-    "/sessions/{session_id}/agent/creativity",
-    response_model=CreativityResponse,
-    status_code=status.HTTP_200_OK,
-    summary="Get Creativity ideas for a specific card",
-)
-async def get_creativity_message(
-    session_id: uuid.UUID,
-    payload: CreativityRequest,
-    db: DbDep,
-):
-    session = crud.get_session(db, session_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
-    
-    msg = await generate_creativity_message(
-        payload.current_phase, 
-        payload.card_text
-    )
-    return CreativityResponse(message=msg)
 
 
 # ─── POST /api/groups ────────────────────────────────────────────────────────
@@ -465,3 +421,117 @@ async def upload_audio(
     db.refresh(recording)
 
     return {"recording_id": recording.id, "status": "pending", "file_path": file_path}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Socratic Agent Conversations (Coach + Creativity)
+# All routes require authentication (CurrentUser dependency)
+# ─────────────────────────────────────────────────────────────────────────────
+
+@router.post(
+    "/agent/conversations/start",
+    response_model=ConversationStartResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Start a Socratic agent conversation",
+    description=(
+        "Opens a new multi-turn coaching or creativity conversation. "
+        "Returns the conversation_id and the agent's first Socratic question."
+    ),
+)
+async def start_conversation(
+    body: ConversationStartRequest,
+    current_user: CurrentUser,
+    db: DbDep,
+):
+    from app.agents.nodes import start_agent_conversation
+
+    session_id = uuid.UUID(body.session_id) if body.session_id else None
+    conv_id, first_question = await start_agent_conversation(
+        db=db,
+        user_id=current_user.id,
+        agent_type=body.agent_type,
+        c2pct_phase=body.c2pct_phase,
+        context=body.context,
+        session_id=session_id,
+    )
+    return ConversationStartResponse(conversation_id=conv_id, message=first_question)
+
+
+@router.post(
+    "/agent/conversations/{conversation_id}/reply",
+    response_model=ConversationReplyResponse,
+    summary="Reply in a Socratic conversation",
+    description="Send a user message and receive the agent's next Socratic question.",
+)
+async def reply_to_conversation(
+    conversation_id: uuid.UUID,
+    body: ConversationReplyRequest,
+    current_user: CurrentUser,
+    db: DbDep,
+):
+    from app.agents.nodes import continue_agent_conversation
+
+    # Verify the conversation belongs to this user
+    conv = db.get(AgentConversation, conversation_id)
+    if conv is None:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    if conv.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Access denied.")
+    if conv.concluded_at is not None:
+        raise HTTPException(status_code=400, detail="This conversation has already been concluded.")
+
+    next_question = await continue_agent_conversation(
+        db=db,
+        conversation_id=conversation_id,
+        user_message=body.user_message,
+    )
+    return ConversationReplyResponse(message=next_question)
+
+
+@router.post(
+    "/agent/conversations/{conversation_id}/conclude",
+    status_code=status.HTTP_200_OK,
+    summary="Conclude a conversation ('Got it now')",
+    description="Mark the conversation as concluded. Called when the user clicks 'Got it now'.",
+)
+def conclude_conversation(
+    conversation_id: uuid.UUID,
+    current_user: CurrentUser,
+    db: DbDep,
+):
+    from app.agents.nodes import conclude_agent_conversation
+
+    conv = db.get(AgentConversation, conversation_id)
+    if conv is None:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    if conv.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Access denied.")
+
+    conclude_agent_conversation(db, conversation_id)
+    return {"status": "concluded"}
+
+
+@router.get(
+    "/agent/conversations/{conversation_id}",
+    response_model=ConversationHistoryResponse,
+    summary="Get conversation history",
+    description="Retrieve full message history for a conversation.",
+)
+def get_conversation_history(
+    conversation_id: uuid.UUID,
+    current_user: CurrentUser,
+    db: DbDep,
+):
+    conv = db.get(AgentConversation, conversation_id)
+    if conv is None:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    if conv.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Access denied.")
+
+    return ConversationHistoryResponse(
+        conversation_id=str(conv.id),
+        agent_type=conv.agent_type,
+        c2pct_phase=conv.c2pct_phase,
+        concluded=conv.concluded_at is not None,
+        messages=[MessageOut(role=m.role, content=m.content) for m in conv.messages],
+    )

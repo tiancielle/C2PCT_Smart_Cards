@@ -268,3 +268,76 @@ export async function fetchActiveWorkshopSessions(token: string, workshopId: str
   if (!res.ok) throw new Error('Failed to fetch active sessions')
   return res.json()
 }
+
+// ─── Agent Conversations (Socratic Dialogue) ──────────────────────────────────
+
+export interface ChatMessage {
+  role: 'human' | 'assistant'
+  content: string
+}
+
+export interface StartConversationResult {
+  conversation_id: string
+  message: string
+}
+
+export async function startAgentConversation(
+  token: string,
+  agentType: 'coach' | 'creativity',
+  cPctPhase: string,
+  context: Record<string, string>,
+  sessionId?: string,
+): Promise<StartConversationResult> {
+  const res = await fetch(`${API_URL}/api/agent/conversations/start`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      agent_type: agentType,
+      c2pct_phase: cPctPhase,
+      context,
+      session_id: sessionId ?? null,
+    }),
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    throw new Error(data.detail || 'Failed to start agent conversation')
+  }
+  return res.json()
+}
+
+export async function replyToAgentConversation(
+  token: string,
+  conversationId: string,
+  userMessage: string,
+): Promise<{ message: string }> {
+  const res = await fetch(`${API_URL}/api/agent/conversations/${conversationId}/reply`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ user_message: userMessage }),
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    throw new Error(data.detail || 'Failed to send reply')
+  }
+  return res.json()
+}
+
+export async function concludeAgentConversation(
+  token: string,
+  conversationId: string,
+): Promise<void> {
+  const res = await fetch(`${API_URL}/api/agent/conversations/${conversationId}/conclude`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    throw new Error(data.detail || 'Failed to conclude conversation')
+  }
+}
