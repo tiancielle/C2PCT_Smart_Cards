@@ -86,6 +86,10 @@ class CardInteraction(BaseModel):
         default=None,
         description="Questions the user formulated while exploring this card.",
     )
+    question_text: str = Field(
+        ...,
+        description="The text of the card question.",
+    )
     ai_synthesis: str | None = Field(
         default=None,
         description="AI coaching response stored alongside the interaction.",
@@ -212,6 +216,7 @@ class CardCreate(BaseModel):
     phase: CardPhaseEnum
     question_text: str
     order_in_phase: int = 0
+    fos_type: str | None = None
 
 
 class CardUpdate(BaseModel):

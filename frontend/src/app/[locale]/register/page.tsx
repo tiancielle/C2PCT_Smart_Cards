@@ -10,6 +10,7 @@ import { useAuthStore } from '@/store/useAuthStore'
 
 const EXPERIENCE_LEVELS = ['none', 'beginner', 'intermediate', 'advanced', 'expert'] as const
 const EDUCATION_LEVELS = ['high_school', 'bachelor', 'master', 'phd', 'other'] as const
+const FOS_LEVELS = ['students', 'teachers', 'researchers', 'instructional designers', 'organisations', 'decision makers'] as const
 const LANGUAGES = ['fr', 'en', 'es', 'ar'] as const
 
 export default function RegisterPage() {
@@ -202,21 +203,24 @@ export default function RegisterPage() {
                   exit={{ opacity: 0, x: -20 }}
                   className="flex flex-col gap-4"
                 >
-                  {/* Discipline */}
+                  {/* Field of Study */}
                   <div>
                     <label className="block text-sm font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
                       {t('discipline')}
                     </label>
-                    <input
+                    <select
                       id="register-discipline"
-                      type="text"
-                      placeholder={t('discipline_placeholder')}
                       value={discipline}
                       onChange={(e) => setDiscipline(e.target.value)}
                       className={inputClass}
-                      style={{ ...inputStyle, color: discipline ? 'var(--text-primary)' : 'var(--text-muted)' }}
+                      style={inputStyle}
                       {...focusHandlers}
-                    />
+                    >
+                      <option value="">—</option>
+                      {FOS_LEVELS.map((l) => (
+                        <option key={l} value={l}>{t(`fos.${l}`)}</option>
+                      ))}
+                    </select>
                   </div>
 
                   {/* Education level */}

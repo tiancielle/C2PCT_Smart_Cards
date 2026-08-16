@@ -20,6 +20,7 @@ export default function AdminCardsPage() {
   const [formPhase, setFormPhase] = useState('understand')
   const [formText, setFormText] = useState('')
   const [formOrder, setFormOrder] = useState(0)
+  const [formFos, setFormFos] = useState('generalized')
 
   useEffect(() => {
     if (!isAuthenticated || user?.role !== 'admin') {
@@ -50,6 +51,7 @@ export default function AdminCardsPage() {
         phase: formPhase,
         question_text: formText,
         order_in_phase: formOrder,
+        fos_type: formFos === 'generalized' ? null : formFos
       }
       
       const url = editingCardId ? `${API_URL}/api/cards/${editingCardId}` : `${API_URL}/api/cards`
@@ -99,12 +101,14 @@ export default function AdminCardsPage() {
     setFormPhase(card.phase)
     setFormText(card.question_text)
     setFormOrder(card.order_in_phase)
+    setFormFos(card.fos_type || 'generalized')
   }
 
   function cancelEdit() {
     setEditingCardId(null)
     setFormText('')
     setFormOrder(0)
+    setFormFos('generalized')
   }
 
   if (loading && !cardsGrouped) return <div className="p-8">Chargement...</div>
@@ -146,6 +150,22 @@ export default function AdminCardsPage() {
                 className="w-full p-2 rounded-lg bg-[var(--bg-base)] text-[var(--text-primary)] border border-[var(--border-subtle)]"
               />
             </div>
+            <div className="flex-1">
+              <label className="block text-xs font-bold text-[var(--text-muted)] mb-1 uppercase">FOS Type</label>
+              <select 
+                value={formFos} 
+                onChange={e => setFormFos(e.target.value)}
+                className="w-full p-2 rounded-lg bg-[var(--bg-base)] text-[var(--text-primary)] border border-[var(--border-subtle)]"
+              >
+                <option value="generalized">Generalized</option>
+                <option value="student">Student</option>
+                <option value="teacher">Teacher</option>
+                <option value="researcher">Researcher</option>
+                <option value="instructional_designer">Instructional Designer</option>
+                <option value="organization">Organization</option>
+                <option value="decision_maker">Decision Maker</option>
+              </select>
+            </div>
           </div>
           <div>
             <label className="block text-xs font-bold text-[var(--text-muted)] mb-1 uppercase">Texte de la question</label>
@@ -177,6 +197,7 @@ export default function AdminCardsPage() {
             <tr>
               <th className="px-4 py-3">Phase</th>
               <th className="px-4 py-3">Ordre</th>
+              <th className="px-4 py-3">FOS</th>
               <th className="px-4 py-3">Question</th>
               <th className="px-4 py-3 text-right">Actions</th>
             </tr>
@@ -186,6 +207,7 @@ export default function AdminCardsPage() {
               <tr key={c.id} className="border-b border-[var(--border-subtle)] last:border-0 hover:bg-[var(--bg-elevated)]">
                 <td className="px-4 py-3">{c.phase}</td>
                 <td className="px-4 py-3">{c.order_in_phase}</td>
+                <td className="px-4 py-3">{c.fos_type || 'general'}</td>
                 <td className="px-4 py-3">{c.question_text}</td>
                 <td className="px-4 py-3 text-right space-x-2">
                   <button onClick={() => startEdit(c)} className="text-blue-500 font-semibold hover:underline">Modifier</button>

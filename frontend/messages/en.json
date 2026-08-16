@@ -75,6 +75,15 @@
     "or_continue": "or continue as guest",
     "discipline": "Field of Study / Work",
     "discipline_placeholder": "e.g. Computer Science, Psychology...",
+    "field_of_study": "Field of Study",
+    "fos": {
+      "students": "Student",
+      "teachers": "Teacher",
+      "researchers": "Researcher",
+      "instructional designers": "Instructional Designer",
+      "organisations": "Organisation",
+      "decision makers": "Decision Maker"
+    },
     "niveau_etude": "Education Level",
     "experience_ia": "AI Experience",
     "experience_recherche": "Research Experience",

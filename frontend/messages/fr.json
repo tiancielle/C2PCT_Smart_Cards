@@ -75,6 +75,15 @@
     "or_continue": "ou continuer en tant qu'invité",
     "discipline": "Domaine d'étude / de travail",
     "discipline_placeholder": "ex. Informatique, Psychologie...",
+    "field_of_study": "Domaine d'étude",
+    "fos": {
+      "students": "Étudiant",
+      "teachers": "Enseignant",
+      "researchers": "Chercheur",
+      "instructional designers": "Concepteur Pédagogique",
+      "organisations": "Organisation",
+      "decision makers": "Décideur"
+    },
     "niveau_etude": "Niveau d'études",
     "experience_ia": "Expérience en IA",
     "experience_recherche": "Expérience en recherche",

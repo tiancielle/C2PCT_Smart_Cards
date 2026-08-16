@@ -109,13 +109,13 @@ export default function GroupPage() {
   // ── 2. Load cards ────────────────────────────────────────────────────────────
   useEffect(() => {
     if (!cards) {
-      fetchCards()
+      fetchCards(user?.discipline || undefined)
         .then(c => { setCards(c); setLoadingCards(false) })
         .catch(() => setLoadingCards(false))
     } else {
       setLoadingCards(false)
     }
-  }, [cards, setCards])
+  }, [cards, setCards, user?.discipline])
 
   // ── 3. Auto-scroll chat ──────────────────────────────────────────────────────
   useEffect(() => {

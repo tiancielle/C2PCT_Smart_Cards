@@ -67,8 +67,13 @@ async function handleSubmitEvals() {
     }
     setHasSubmittedEvals(true)
   } catch (e: any) {
-    console.error('Error completing session in handleSubmitEvals:', e)
-    setError('Erreur lors de la sauvegarde. Veuillez réessayer.')
+    if (e.message.includes('409') || e.message.includes('already been completed')) {
+      // Redirect to results if already completed
+      router.push(`/${locale}/complete/results`)
+    } else {
+      console.error('Error completing session in handleSubmitEvals:', e)
+      setError('Erreur lors de la sauvegarde. Veuillez réessayer.')
+    }
   } finally {
     setSubmitting(false)
   }

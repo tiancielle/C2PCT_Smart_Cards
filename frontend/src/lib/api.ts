@@ -179,8 +179,9 @@ export async function getCreativityMessage(
 
 // ─── Cards ────────────────────────────────────────────────────────────────────
 
-export async function fetchCards(): Promise<CardsGroupedByPhase> {
-  const res = await fetch(`${API_URL}/api/cards`, {
+export async function fetchCards(discipline?: string): Promise<CardsGroupedByPhase> {
+  const url = discipline ? `${API_URL}/api/cards?discipline=${discipline}` : `${API_URL}/api/cards`
+  const res = await fetch(url, {
     // Cards are static — cache aggressively on the client
     next: { revalidate: 3600 },
   })

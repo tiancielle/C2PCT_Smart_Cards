@@ -93,9 +93,43 @@ def create_session(
         "to avoid unnecessary API calls."
     ),
 )
-def get_cards(db: DbDep) -> CardsGroupedByPhase:
-    stmt = select(Card).order_by(Card.phase, Card.order_in_phase)
-    cards = db.scalars(stmt).all()
+def get_cards(db: DbDep, discipline: str | None = None) -> CardsGroupedByPhase:
+    # Map frontend discipline to DB fos_type
+    fos_mapping = {
+        "students": "student",
+        "teachers": "teacher",
+        "researchers": "researcher",
+        "instructional designers": "instructional_designer",
+        "organisations": "organization",
+        "decision makers": "decision_maker",
+    }
+    db_fos_type = fos_mapping.get(discipline) if discipline else None
+
+    stmt = select(Card).where(
+        (Card.fos_type == None) | (Card.fos_type == "generalized") | (Card.fos_type == db_fos_type)
+    )
+    all_cards = db.scalars(stmt).all()
+
+    # Group by (phase, order_in_phase)
+    grouped_raw: dict[tuple[str, int], list[Card]] = {}
+    for card in all_cards:
+        key = (card.phase, card.order_in_phase)
+        if key not in grouped_raw:
+            grouped_raw[key] = []
+        grouped_raw[key].append(card)
+
+    # Select best card for each group
+    selected_cards: list[Card] = []
+    for (phase, order), cards in grouped_raw.items():
+        # Prefer discipline card
+        discipline_card = next((c for c in cards if c.fos_type == db_fos_type), None)
+        if discipline_card:
+            selected_cards.append(discipline_card)
+        else:
+            # Fallback to generalized
+            generalized_card = next((c for c in cards if c.fos_type == "generalized" or c.fos_type is None), None)
+            if generalized_card:
+                selected_cards.append(generalized_card)
 
     grouped = CardsGroupedByPhase()
     phase_map: dict[str, list[CardOut]] = {
@@ -108,12 +142,15 @@ def get_cards(db: DbDep) -> CardsGroupedByPhase:
         CardPhaseEnum.METACOGNITION.value: grouped.metacognition,
     }
 
-    for card in cards:
+    for card in selected_cards:
         card_out = CardOut.model_validate(card)
-        # card.phase is stored as a plain string matching CardPhaseEnum values
         phase_list = phase_map.get(card.phase)
         if phase_list is not None:
             phase_list.append(card_out)
+
+    # Sort by order_in_phase
+    for cards_list in phase_map.values():
+        cards_list.sort(key=lambda c: c.order_in_phase)
 
     return grouped
 

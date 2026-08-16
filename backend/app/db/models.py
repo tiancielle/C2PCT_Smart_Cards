@@ -145,6 +145,12 @@ class Card(Base):
         nullable=False,
         comment="The prompt/question displayed to the user on the card.",
     )
+    fos_type: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+        index=True,
+        comment="Specific field of study for the card (null for generalized).",
+    )
     order_in_phase: Mapped[int] = mapped_column(
         nullable=False,
         default=0,
@@ -192,7 +198,7 @@ class User(Base):
     discipline: Mapped[str | None] = mapped_column(
         String(128),
         nullable=True,
-        comment="Field of study/work (e.g. 'Computer Science', 'Psychology').",
+        comment="Specific field of study for the user profile.",
     )
     niveau_etude: Mapped[str | None] = mapped_column(
         String(64),

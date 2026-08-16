@@ -17,7 +17,8 @@ def create_card(db: DBSession, card_in: CardCreate) -> Card:
     new_card = Card(
         phase=card_in.phase,
         question_text=card_in.question_text,
-        order_in_phase=card_in.order_in_phase
+        order_in_phase=card_in.order_in_phase,
+        fos_type=card_in.fos_type
     )
     db.add(new_card)
     db.commit()

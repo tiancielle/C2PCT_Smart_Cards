@@ -115,7 +115,7 @@ interface SessionState {
   setTransitionReflection: (v: string) => void
   addPhaseEvaluation: (phase: CardPhase, difficulty: number) => void
   setPostEvaluation: (confidence: number, satisfaction: number, cognitiveLoad: number) => void
-  addCustomCard: (phase: CardPhase, question: string) => void
+  addCustomCard: (phase: CardPhase, question: string, fosType: string | null) => void
 
   /** Helper to build an interaction for the coach API without advancing */
   buildCurrentInteraction: (actionTaken: ActionTakenEnum, timeSpentSeconds: number) => CardInteraction | null
@@ -164,6 +164,7 @@ function buildInteraction(
   return {
     card_id: card.id,
     phase: card.phase,
+    question_text: card.question_text,
     action: 'drawn',
     rating,
     action_taken: actionTaken,
@@ -257,7 +258,7 @@ export const useSessionStore = create<SessionState>()(
 
       // store/useSessionStore.ts
 
-      addCustomCard: (phase, question) => {
+      addCustomCard: (phase, question, fosType) => {
         const trimmedQuestion = question.trim()
           if (!trimmedQuestion) return null
 
@@ -268,10 +269,11 @@ export const useSessionStore = create<SessionState>()(
     const phaseCards = cards[phase] ?? []
     
     newCard = {
-      id: `custom-${Date.now()}`,
+      id: crypto.randomUUID(),
       phase,
       question_text: trimmedQuestion,
       order_in_phase: phaseCards.length,
+      fos_type: fosType,
     }
 
     return {

@@ -101,7 +101,7 @@ export default function CardsPage() {
     getCurrentPhaseIndex,
   } = useSessionStore()
 
-  const { isAuthenticated, token } = useAuthStore()
+  const { isAuthenticated, token, user } = useAuthStore()
   const { isRecording, isUploading, startRecording, stopRecording, error: audioError } = useAudioRecorder(sessionId)
 
   const [isFacilitatorOpen, setIsFacilitatorOpen] = useState(false)
@@ -197,7 +197,7 @@ export default function CardsPage() {
 
   useEffect(() => {
     if (!cards) {
-      fetchCards()
+      fetchCards(user?.discipline || undefined)
         .then((response) => {
           setCards(response)
           setLoadingCards(false)
@@ -209,7 +209,7 @@ export default function CardsPage() {
     } else {
       setLoadingCards(false)
     }
-  }, [cards, setCards])
+  }, [cards, setCards, user?.discipline])
 
   const currentCard = getCurrentCard()
   const currentPhaseIndex = getCurrentPhaseIndex()
@@ -374,7 +374,7 @@ export default function CardsPage() {
   function handleAddCustomCard() {
     if (!customQuestion.trim()) return
     const nextIndex = phaseCards.length
-    addCustomCard(currentPhase, customQuestion)
+    addCustomCard(currentPhase, customQuestion, user?.discipline || null)
     setCustomQuestion('')
     setPhaseCardIndex(currentPhase, nextIndex)
     setCardDirection(1)

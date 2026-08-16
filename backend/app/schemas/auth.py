@@ -27,6 +27,9 @@ NIVEAU_ETUDE_CHOICES = frozenset({
 EXPERIENCE_LEVEL_CHOICES = frozenset({
     "none", "beginner", "intermediate", "advanced", "expert"
 })
+FOS_CHOICES = frozenset({
+    "students", "teachers", "researchers", "instructional designers", "organisations", "decision makers"
+})
 LANGUE_CHOICES = frozenset({"fr", "en", "es", "ar"})
 
 
@@ -35,8 +38,7 @@ class DemographicProfile(BaseModel):
 
     discipline: str | None = Field(
         default=None,
-        max_length=128,
-        description="Field of study or work (e.g. 'Computer Science').",
+        description="Specific field of study. One of: students, teachers, researchers, instructional designers, organisations, decision makers.",
     )
     niveau_etude: str | None = Field(
         default=None,
@@ -60,11 +62,11 @@ class DemographicProfile(BaseModel):
         description="Preferred UI language. One of: fr, en, es, ar.",
     )
 
-    @field_validator("niveau_etude")
+    @field_validator("discipline")
     @classmethod
-    def validate_niveau(cls, v: str | None) -> str | None:
-        if v is not None and v not in NIVEAU_ETUDE_CHOICES:
-            raise ValueError(f"niveau_etude must be one of {sorted(NIVEAU_ETUDE_CHOICES)}")
+    def validate_fos(cls, v: str | None) -> str | None:
+        if v is not None and v not in FOS_CHOICES:
+            raise ValueError(f"discipline must be one of {sorted(FOS_CHOICES)}")
         return v
 
     @field_validator("experience_ia", "experience_recherche")

@@ -18,6 +18,7 @@ export interface Card {
   phase: CardPhase
   question_text: string
   order_in_phase: number
+  fos_type: string | null
   strategy?: string
 }
 
@@ -42,6 +43,7 @@ export interface CardInteraction {
   time_spent_seconds: number
   user_answer: string | null    // Free-text answer to the card question; null if left blank
   user_questions?: string | null
+  question_text: string
   ai_synthesis?: string | null
 }
 
