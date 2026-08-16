@@ -104,7 +104,7 @@ export default function DashboardPage() {
   async function handleStartSession() {
     reset()
     try {
-      const session = await createSession(undefined, 'worst_case')
+      const session = await createSession(undefined, 'worst_case', token)
       setSession(session.session_id, 'worst_case')
       router.push(`/${locale}/cards`)
     } catch {

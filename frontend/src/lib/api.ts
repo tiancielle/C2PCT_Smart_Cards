@@ -33,14 +33,17 @@ export interface CardInteraction {
 
 // ─── Sessions ─────────────────────────────────────────────────────────────────
 
-export async function createSession(preConfidence?: number, scenarioType?: 'worst_case' | 'best_case'): Promise<SessionCreateResponse> {
+export async function createSession(preConfidence?: number, scenarioType?: 'worst_case' | 'best_case', token?: string | null): Promise<SessionCreateResponse> {
   const body: Record<string, unknown> = {}
   if (preConfidence !== undefined) body.pre_confidence = preConfidence
   if (scenarioType !== undefined) body.scenario_type = scenarioType
-  
+
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (token) headers['Authorization'] = `Bearer ${token}`
+
   const res = await fetch(`${API_URL}/api/sessions`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(body),
   })
   if (!res.ok) {

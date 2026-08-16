@@ -32,6 +32,8 @@ def update_card(db: DBSession, card: Card, card_in: CardUpdate) -> Card:
         card.question_text = card_in.question_text
     if card_in.order_in_phase is not None:
         card.order_in_phase = card_in.order_in_phase
+    if card_in.fos_type is not None:
+        card.fos_type = card_in.fos_type
     db.commit()
     db.refresh(card)
     return card

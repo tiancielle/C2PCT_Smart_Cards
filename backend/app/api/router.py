@@ -13,7 +13,7 @@ No authentication — users are identified solely by their UUID session_id.
 """
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session as DBSession
@@ -42,7 +42,7 @@ from app.schemas.ai import (
     ConversationReplyRequest, ConversationReplyResponse,
     ConversationHistoryResponse, MessageOut,
 )
-from app.api.deps import CurrentUser
+from app.api.deps import CurrentUser, AdminUser
 from app.db.models import AgentConversation
 
 router = APIRouter(prefix="/api", tags=["C2PCT"])
@@ -53,22 +53,46 @@ DbDep = Annotated[DBSession, Depends(get_db)]
 
 # ─── POST /api/sessions ────────────────────────────────────────────────────────
 
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from app.core.security import verify_access_token
+from app.db.crud_auth import get_user_by_id
+
+_optional_bearer = HTTPBearer(auto_error=False)
+
+def _get_optional_user(db: DbDep, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_optional_bearer)] = None):
+    """Returns the authenticated User if a valid Bearer token is present, else None."""
+    if credentials is None:
+        return None
+    payload = verify_access_token(credentials.credentials)
+    if payload is None:
+        return None
+    try:
+        user_id = uuid.UUID(payload["sub"])
+    except (KeyError, ValueError):
+        return None
+    return get_user_by_id(db, user_id)
+
+OptionalUser = Annotated[Any, Depends(_get_optional_user)]
+
+
 @router.post(
     "/sessions",
     response_model=SessionCreateResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Initialize an anonymous session",
+    summary="Initialize a session",
     description=(
-        "Creates a new anonymous session and returns a UUID that the frontend "
-        "stores in local state (Zustand). No user account is created or linked."
+        "Creates a new session. If a valid Bearer token is provided, "
+        "the session is linked to the authenticated user for research traceability."
     ),
 )
 def create_session(
     db: DbDep,
+    current_user: OptionalUser = None,
     body: SessionCreateRequest | None = None,
 ) -> SessionCreateResponse:
     scenario_type = body.scenario_type if body else None
-    session = crud.create_session(db, scenario_type=scenario_type)
+    user_id = current_user.id if current_user else None
+    session = crud.create_session(db, scenario_type=scenario_type, user_id=user_id)
     # Store pre-session confidence if provided
     if body and body.pre_confidence is not None:
         session.pre_confidence = body.pre_confidence
@@ -159,18 +183,18 @@ def get_cards(db: DbDep, discipline: str | None = None) -> CardsGroupedByPhase:
     "/cards",
     response_model=CardOut,
     status_code=status.HTTP_201_CREATED,
-    summary="Create a new card",
+    summary="Create a new card (admin only)",
 )
-def create_card(card_in: CardCreate, db: DbDep) -> CardOut:
+def create_card(card_in: CardCreate, db: DbDep, admin: AdminUser) -> CardOut:
     return crud_card.create_card(db, card_in)
 
 
 @router.put(
     "/cards/{card_id}",
     response_model=CardOut,
-    summary="Update an existing card",
+    summary="Update an existing card (admin only)",
 )
-def update_card(card_id: uuid.UUID, card_in: CardUpdate, db: DbDep) -> CardOut:
+def update_card(card_id: uuid.UUID, card_in: CardUpdate, db: DbDep, admin: AdminUser) -> CardOut:
     card = crud_card.get_card(db, card_id)
     if not card:
         raise HTTPException(status_code=404, detail="Card not found")
@@ -180,9 +204,9 @@ def update_card(card_id: uuid.UUID, card_in: CardUpdate, db: DbDep) -> CardOut:
 @router.delete(
     "/cards/{card_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Delete a card",
+    summary="Delete a card (admin only)",
 )
-def delete_card(card_id: uuid.UUID, db: DbDep):
+def delete_card(card_id: uuid.UUID, db: DbDep, admin: AdminUser):
     card = crud_card.get_card(db, card_id)
     if not card:
         raise HTTPException(status_code=404, detail="Card not found")

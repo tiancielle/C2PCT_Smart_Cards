@@ -472,7 +472,7 @@ async function handleStartBestCaseRound() {
       }
     )
 
-    const newSessionRes = await createSession(preConfidence ?? undefined, 'best_case')
+    const newSessionRes = await createSession(preConfidence ?? undefined, 'best_case', token)
     startBestCaseRound(newSessionRes.session_id)
     setShowTransition(false)
     setShowPreEval(true)

@@ -63,11 +63,16 @@ export const useGroupStore = create<GroupState>((set, get) => ({
       get().socket?.close()
     }
 
-    const wsUrl = process.env.NEXT_PUBLIC_API_URL 
-      ? process.env.NEXT_PUBLIC_API_URL.replace('http', 'ws')
-      : 'ws://localhost:8000'
-      
-    const ws = new WebSocket(`${wsUrl}/api/ws/workshops/${workshopId}?token=${encodeURIComponent(token)}`)
+    // Derive WebSocket base URL:
+    // 1. Use NEXT_PUBLIC_WS_URL if explicitly set (recommended for production)
+    // 2. Derive from NEXT_PUBLIC_API_URL by swapping http→ws (convenient for staging)
+    // 3. Fall back to ws://localhost:8000 for local dev
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? ''
+    const wsBase =
+      process.env.NEXT_PUBLIC_WS_URL ||
+      (apiUrl ? apiUrl.replace(/^https?/, (p) => (p === 'https' ? 'wss' : 'ws')) : 'ws://localhost:8000')
+
+    const ws = new WebSocket(`${wsBase}/api/ws/workshops/${workshopId}?token=${encodeURIComponent(token)}`)
     
     ws.onopen = () => {
       // Decode JWT to get clientId for UI matching

@@ -207,6 +207,7 @@ class CardOut(BaseModel):
     phase: CardPhaseEnum
     question_text: str
     order_in_phase: int
+    fos_type: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -224,6 +225,7 @@ class CardUpdate(BaseModel):
     phase: CardPhaseEnum | None = None
     question_text: str | None = None
     order_in_phase: int | None = None
+    fos_type: str | None = None
 
 
 class CardsGroupedByPhase(BaseModel):
