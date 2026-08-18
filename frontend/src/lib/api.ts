@@ -19,17 +19,8 @@ export enum ActionTakenEnum {
   COMPLETED = 'completed',
 }
 
-export interface CardInteraction {
-  card_id: string
-  phase: string
-  question_text: string
-  user_answer: string
-  user_questions?: string
-  rating?: string
-  timestamp: string
-  action_taken: ActionTakenEnum | 'next_step' | 'new_card' | 'completed'
-  time_spent_seconds: number
-}
+// Re-export CardInteraction from @/types for consumers of this module
+export type { CardInteraction } from '@/types'
 
 // ─── Sessions ─────────────────────────────────────────────────────────────────
 

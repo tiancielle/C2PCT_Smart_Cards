@@ -199,6 +199,7 @@ export default function GroupPage() {
       time_spent_seconds: Math.max(0, Math.round(elapsed)),
       user_answer: currentAnswer.trim(),
       user_questions: currentQuestions.trim() || null,
+      question_text: card.question_text,
       ai_synthesis: null,
     }
     useSessionStore.setState(s => ({ userInteractions: [...s.userInteractions, interaction] }))

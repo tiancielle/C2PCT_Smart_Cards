@@ -83,16 +83,12 @@ export default function CardsPage() {
     currentQuestions,
     preConfidence,
     isCompleted,
-    scenarioType,
-    transitionReflection,
-    startBestCaseRound,
     setCards,
     setCurrentPhase,
     setCurrentRating,
     setCurrentAnswer,
     setCurrentQuestions,
     setPreConfidence,
-    setTransitionReflection,
     setPhaseCardIndex,
     addPhaseEvaluation,
     addCustomCard,
@@ -118,7 +114,6 @@ export default function CardsPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [showPreEval, setShowPreEval] = useState(false)
-  const [showTransition, setShowTransition] = useState(false)
   const [tempPreConfidence, setTempPreConfidence] = useState(5)
   const [showPhaseEval, setShowPhaseEval] = useState(false)
   const [phaseDifficulty, setPhaseDifficulty] = useState(5)
@@ -177,7 +172,7 @@ export default function CardsPage() {
   // Trigger Facilitator on phase change
   useEffect(() => {
     if (!isHydrated || !sessionId || !currentPhase) return
-    if (showPreEval || showPhaseEval || showTransition) return
+    if (showPreEval || showPhaseEval) return
 
     async function triggerFacilitator() {
       setAgentLoading(true)
@@ -193,7 +188,7 @@ export default function CardsPage() {
       }
     }
     triggerFacilitator()
-  }, [currentPhase, isHydrated, sessionId, showPreEval, showPhaseEval, showTransition])
+  }, [currentPhase, isHydrated, sessionId, showPreEval, showPhaseEval])
 
   useEffect(() => {
     if (!cards) {
@@ -262,7 +257,7 @@ export default function CardsPage() {
 
   useEffect(() => {
     if (!currentCard) return
-    if (showPreEval || showPhaseEval || showTransition) return
+    if (showPreEval || showPhaseEval) return
     startTimer()
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current)
@@ -399,15 +394,27 @@ export default function CardsPage() {
     const newInteractions = Object.entries(cardInputs)
       .filter(([_, input]) => input.answer.trim() !== '' && input.rating !== 'none')
       .map(([cardId, input]) => {
-        const cardObj = phaseCards.find((c) => c.id === cardId) || currentCard
+        let realCard = null
+        if (cards) {
+          for (const phaseArr of Object.values(cards)) {
+            const found = phaseArr.find((c: any) => c.id === cardId)
+            if (found) {
+              realCard = found
+              break
+            }
+          }
+        }
+        const cardObj = realCard || currentCard
         return {
           card_id: String(cardId),
-          phase: currentPhase,
+          phase: cardObj ? cardObj.phase : currentPhase,
           question_text: cardObj ? cardObj.question_text : '',
           user_answer: input.answer,
           user_questions: input.questions || '',
-          rating: input.rating,
+          rating: input.rating as 'none' | 'like' | 'dislike',
           timestamp: new Date().toISOString(),
+          action_taken: 'next_step' as const,
+          time_spent_seconds: 0,
         }
       })
 
@@ -435,9 +442,7 @@ export default function CardsPage() {
     setCardDirection(-1)
     const result = goToNextPhase(elapsed)
 
-    if (result === 'transition') {
-      setShowTransition(true)
-    } else if (result === 'completed') {
+    if (result === 'completed') {
       useSessionStore.setState({ isCompleted: true })
       router.push(`/${locale}/complete`)
     }
@@ -445,44 +450,6 @@ export default function CardsPage() {
     setSubmitting(false)
   }
 
-// src/app/[locale]/cards/page.tsx
-async function handleStartBestCaseRound() {
-  if (!sessionId) return
-  setSubmitting(true)
-  setError(null)
-
-  try {
-    const cleanInteractions = userInteractions.map((item, index) => ({
-      ...item,
-      user_questions: item.user_questions || '',
-      // Ensure action_taken is a valid ActionTakenEnum string
-      action_taken: item.action_taken || (index === userInteractions.length - 1 ? 'completed' : 'next_step'),
-      time_spent_seconds: item.time_spent_seconds ?? 0,
-    }))
-
-    await completeSession(
-      sessionId,
-      cleanInteractions,
-      useSessionStore.getState().phaseEvaluations,
-      { 
-        post_confidence: preConfidence ?? 5, 
-        post_satisfaction: 5, 
-        post_cognitive_load: 5, 
-        transition_reflection: transitionReflection?.trim() || null 
-      }
-    )
-
-    const newSessionRes = await createSession(preConfidence ?? undefined, 'best_case', token)
-    startBestCaseRound(newSessionRes.session_id)
-    setShowTransition(false)
-    setShowPreEval(true)
-  } catch (e: any) {
-    console.error('Failed to complete session:', e)
-    setError(e?.response?.data?.detail || e?.message || 'Failed to start Round 2. Please try again.')
-  } finally {
-    setSubmitting(false)
-  }
-}
   function closePreEval() {
     setPreConfidence(tempPreConfidence)
     setShowPreEval(false)
@@ -576,9 +543,7 @@ async function handleStartBestCaseRound() {
           
           <div className="mb-6 rounded-xl p-4 text-sm text-center leading-[1.6]" style={{ background: 'var(--cream)', border: '1px solid var(--line-soft)', color: 'var(--text-primary)' }}>
             <strong>{t('current_goal_label', { fallback: 'Objectif actuel :' })}</strong><br />
-            {scenarioType === 'worst_case' 
-              ? t('pre_eval_goal_worst', { fallback: 'Créez la PIRE solution possible.' })
-              : t('pre_eval_goal_best', { fallback: 'Créez la MEILLEURE solution possible.' })}
+            {t('pre_eval_goal_best', { fallback: 'Créez la meilleure solution possible.' })}
           </div>
 
           <p className="mb-8 text-center text-sm leading-[1.6]" style={{ color: 'var(--text-secondary)' }}>
@@ -699,53 +664,7 @@ async function handleStartBestCaseRound() {
         </div>
       </header>
 
-      {/* ── Transition Screen ───────────────────────────────────────────── */}
-      {showTransition && (
-        <div className="flex flex-1 items-center justify-center p-5">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="w-full max-w-md rounded-[32px] border p-8"
-            style={{ background: 'var(--paper)', borderColor: 'var(--line-soft)', boxShadow: '0 12px 40px rgba(0,0,0,0.04)' }}
-          >
-            <div className="mb-6 flex justify-center">
-              <span className="text-4xl">🔄</span>
-            </div>
-            <h1 className="mb-3 text-center text-xl font-bold">{t('transition_title')}</h1>
-            <p className="mb-6 text-center text-[15px] leading-relaxed opacity-70">
-              {t('transition_desc')}
-            </p>
-
-            <textarea
-              value={transitionReflection || ''}
-              onChange={(e) => setTransitionReflection(e.target.value)}
-              className="mb-6 w-full resize-none rounded-xl border p-4 text-[15px] transition-all focus:outline-none"
-              rows={5}
-              placeholder={t('transition_placeholder')}
-              style={{
-                background: 'var(--cream)',
-                borderColor: 'var(--line)',
-                color: 'var(--text-primary)',
-              }}
-            />
-
-            {error && <div className="mb-4 text-center text-sm text-red-500">{error}</div>}
-
-            <button
-              onClick={handleStartBestCaseRound}
-              disabled={submitting || !transitionReflection?.trim()}
-              className="w-full rounded-2xl py-3.5 text-[15px] font-bold text-white transition-all hover:opacity-90 disabled:opacity-50"
-              style={{ background: 'var(--ink)' }}
-            >
-              {submitting ? '...' : t('start_round_2')}
-            </button>
-          </motion.div>
-        </div>
-      )}
-
       {/* ── Main Application Render ────────────────────────────────────────── */}
-      {!showTransition && (
-        <>
           {/* C2PCT Phase Progress Bar */}
           <div className="sticky top-[57px] z-20 border-b" style={{ background: 'rgba(248,243,233,0.92)', backdropFilter: 'blur(8px)', borderColor: 'var(--line-soft)' }}>
             <div className="mx-auto max-w-[1280px] px-5 py-2.5 sm:px-7">
@@ -1075,8 +994,6 @@ async function handleStartBestCaseRound() {
               </div>
             </div>
           </main>
-        </>
-      )}
 
       <FacilitatorModal
         isOpen={isFacilitatorOpen}

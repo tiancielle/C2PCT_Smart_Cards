@@ -7,7 +7,8 @@ import { useTranslations, useLocale } from 'next-intl'
 import { motion, type Variants } from 'framer-motion'
 import { useSessionStore } from '@/store/useSessionStore'
 import { useAuthStore } from '@/store/useAuthStore'
-import { completeSession } from '@/lib/api'
+import { completeSession, fetchCards } from '@/lib/api'
+import type { CardPhase } from '@/types'
 
 const container: Variants = {
   hidden: {},
@@ -22,7 +23,7 @@ export default function CompletePage() {
   const t = useTranslations('complete')
   const locale = useLocale()
   const router = useRouter()
-  const { userInteractions, sessionId, phaseEvaluations, isCompleted, reset, cards } = useSessionStore()
+  const { userInteractions, sessionId, phaseEvaluations, isCompleted, reset, cards, setCards } = useSessionStore()
   const { isAuthenticated } = useAuthStore()
 
   const [submitting, setSubmitting] = useState(false)
@@ -33,6 +34,14 @@ export default function CompletePage() {
   useEffect(() => {
     setIsHydrated(true)
   }, [])
+
+  // If cards were cleared (e.g. after page refresh), re-fetch so findCard() works
+  // for legacy interactions that don't have question_text inline in JSONB.
+  useEffect(() => {
+    if (!cards) {
+      fetchCards().then(setCards).catch(() => {})
+    }
+  }, [cards, setCards])
 
   // Guard: Redirect home only if there are no interactions and session is incomplete
   useEffect(() => {
@@ -88,14 +97,11 @@ async function handleSubmitEvals() {
     }
   }
 
-  // Helper function to safely look up cards whether `cards` is an Array or Object keyed by phase
+  // Helper to look up a card from the store (grouped by phase)
   function findCard(cardId: string, phase: string) {
     if (!cards) return null
-    if (Array.isArray(cards)) {
-      return cards.find((c) => c.id === cardId)
-    }
-    const phaseCards = cards[phase] ?? []
-    return phaseCards.find((c) => c.id === cardId)
+    const phaseCards = (cards[phase as CardPhase] ?? []) as { id: string; question_text: string }[]
+    return phaseCards.find((c) => c.id === cardId) ?? null
   }
 
   if (!isHydrated) return null
@@ -243,7 +249,12 @@ async function handleSubmitEvals() {
             <div className="flex flex-col gap-4">
               {userInteractions.map((interaction, idx) => {
                 const card = findCard(interaction.card_id, interaction.phase)
-                const questionText = card?.question_text ?? 'Question text not found'
+                // question_text is stored directly on the interaction (CardInteraction schema).
+                // Fall back to the card store lookup for legacy data, then a graceful placeholder.
+                const questionText =
+                  interaction.question_text ||
+                  card?.question_text ||
+                  `[${interaction.phase} – carte ${interaction.card_id.slice(0, 8)}]`
                 
                 return (
                   <div 

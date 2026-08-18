@@ -13,7 +13,7 @@ export default function StrategyCard({ strategyName }: StrategyCardProps) {
   const [added, setAdded] = useState(false);
 
   const handleAdd = () => {
-    addCustomCard(currentPhase, `Strategy: ${strategyName}`);
+    addCustomCard(currentPhase, `Strategy: ${strategyName}`, null);
     setAdded(true);
   };
 
