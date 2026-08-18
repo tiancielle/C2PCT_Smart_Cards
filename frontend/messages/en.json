@@ -217,7 +217,10 @@
     "accept_btn": "Accept",
     "reject_btn": "Reject",
     "waiting_votes": "Waiting for peers to vote...",
-    "vote_rejected": "The justification was rejected. Please revise."
+    "vote_rejected": "The justification was rejected. Please revise.",
+    "strategy_label": "Strategy:",
+    "like_label": "Useful",
+    "dislike_label": "Not useful"
   },
   "admin": {
     "title": "Scientific Dashboard",
@@ -236,6 +239,8 @@
     "cognitive_insights": "Cognitive Insights (AI)",
     "event_type": "Type",
     "confidence_score": "Confidence",
-    "loading": "Loading data..."
+    "loading": "Loading data...",
+    "manage_cards": "Manage Cards",
+    "manage_workshops": "Manage Workshops"
   }
 }

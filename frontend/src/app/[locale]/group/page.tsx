@@ -14,18 +14,19 @@ import {
   PHASE_DESCRIPTIONS,
 } from '@/store/useSessionStore'
 import { useAudioRecorder } from '@/lib/useAudioRecorder'
+import { RatingPill } from '@/components/RatingPill'
 import type { CardPhase } from '@/types'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 
 const PHASE_CONFIG: Record<CardPhase, { color: string; glow: string; border: string; icon: string; label: string }> = {
-  understand: { color: '#5B7C99', glow: 'rgba(91,124,153,0.25)', border: 'rgba(91,124,153,0.45)', icon: '🔍', label: 'Understand' },
-  decompose: { color: '#C98A3D', glow: 'rgba(201,138,61,0.25)', border: 'rgba(201,138,61,0.45)', icon: '🧩', label: 'Decompose' },
-  structure: { color: '#5C8A62', glow: 'rgba(92,138,98,0.25)', border: 'rgba(92,138,98,0.45)', icon: '📋', label: 'Structure' },
-  transfer_generalize: { color: '#B85C4A', glow: 'rgba(184,92,74,0.25)', border: 'rgba(184,92,74,0.45)', icon: '🔄', label: 'Transfer & Generalize' },
-  communicate: { color: '#457B9D', glow: 'rgba(69,123,157,0.25)', border: 'rgba(69,123,157,0.45)', icon: '💬', label: 'Communicate' },
-  evaluate_improve: { color: '#925392', glow: 'rgba(146,83,146,0.25)', border: 'rgba(146,83,146,0.45)', icon: '🔧', label: 'Evaluate & Improve' },
-  metacognition: { color: '#3C3C3C', glow: 'rgba(60,60,60,0.25)', border: 'rgba(60,60,60,0.45)', icon: '🧠', label: 'Metacognition' },
+  understand: { color: '#5B7C99', glow: 'rgba(91,124,153,0.25)', border: 'rgba(91,124,153,0.45)', icon: 'A', label: 'Understand' },
+  decompose: { color: '#C98A3D', glow: 'rgba(201,138,61,0.25)', border: 'rgba(201,138,61,0.45)', icon: 'B', label: 'Decompose' },
+  structure: { color: '#5C8A62', glow: 'rgba(92,138,98,0.25)', border: 'rgba(92,138,98,0.45)', icon: 'C', label: 'Structure' },
+  transfer_generalize: { color: '#B85C4A', glow: 'rgba(184,92,74,0.25)', border: 'rgba(184,92,74,0.45)', icon: 'D', label: 'Transfer & Generalize' },
+  communicate: { color: '#457B9D', glow: 'rgba(69,123,157,0.25)', border: 'rgba(69,123,157,0.45)', icon: 'E', label: 'Communicate' },
+  evaluate_improve: { color: '#925392', glow: 'rgba(146,83,146,0.25)', border: 'rgba(146,83,146,0.45)', icon: 'F', label: 'Evaluate & Improve' },
+  metacognition: { color: '#3C3C3C', glow: 'rgba(60,60,60,0.25)', border: 'rgba(60,60,60,0.45)', icon: 'G', label: 'Metacognition' },
 }
 
 export default function GroupPage() {
@@ -44,7 +45,8 @@ export default function GroupPage() {
   // Group WS
   const {
     connect, disconnect, isConnected, participants, participantsSubmitted, chatMessages,
-    sendMessage, clientId, groupPhaseState, groupJustificationText, groupVotes, setGroupJustificationText
+    sendMessage, clientId, groupPhaseState, groupJustificationText, groupVotes, setGroupJustificationText,
+    participantsProgress, reportProgress
   } = useGroupStore()
 
   // Per-participant session store (individual card navigation)
@@ -52,8 +54,9 @@ export default function GroupPage() {
     cards, currentPhase, setSession, setCards,
     getCurrentCard, getCurrentPhaseIndex, goToNextCard, goToNextPhase,
     currentRating, currentAnswer, currentQuestions,
-    setCurrentRating, setCurrentAnswer, setCurrentQuestions,
+    setCurrentRating, setCurrentAnswer, setCurrentQuestions, setCurrentPhase,
     userInteractions, reset,
+    phaseCardIndices, setPhaseCardIndex, // Added
   } = useSessionStore()
 
   const [loadingCards, setLoadingCards] = useState(!cards)
@@ -61,6 +64,7 @@ export default function GroupPage() {
   const [answerSubmitted, setAnswerSubmitted] = useState(false)
   const [allPhasesComplete, setAllPhasesComplete] = useState(false)
   const [workshopAdminId, setWorkshopAdminId] = useState<string | null>(null)
+  const [workshopParticipants, setWorkshopParticipants] = useState<Array<{ user_id: string; email: string; role: string }> | null>(null)
   const [summarizing, setSummarizing] = useState(false)
   const [summary, setSummary] = useState<string | null>(null)
   const [isHydrated, setIsHydrated] = useState(false)
@@ -70,9 +74,20 @@ export default function GroupPage() {
     setIsHydrated(true)
   }, [])
 
-  // Per-card timer
+  // ── Per-card timer ────────────────────────────────────────────────────────
   const timerRef = useRef<number>(0)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  
+  // Card dragging
+  const [cardDirection, setCardDirection] = useState<1 | -1>(1)
+  const [dragging, setDragging] = useState(false)
+  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 })
+  const dragRef = useRef<{ startX: number; startY: number; pointerId: number | null }>({
+    startX: 0,
+    startY: 0,
+    pointerId: null,
+  })
+  
   const startTimer = useCallback(() => {
     timerRef.current = 0
     if (intervalRef.current) clearInterval(intervalRef.current)
@@ -100,7 +115,7 @@ export default function GroupPage() {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(r => r.json())
-      .then(w => setWorkshopAdminId(w.admin_id))
+      .then(w => { setWorkshopAdminId(w.admin_id); setWorkshopParticipants(w.participants) })
       .catch(console.error)
 
     return () => { disconnect() }
@@ -135,6 +150,35 @@ export default function GroupPage() {
   const isAdmin = !!workshopAdminId && !!user && workshopAdminId === user.id
   const isFormValid = currentAnswer.trim() !== '' && currentRating !== 'none'
 
+  // Report progress whenever phase or card index changes
+  useEffect(() => {
+    if (clientId && cards) {
+        // Simple progress indicator: current phase index + card index in phase
+        const phaseIndex = getCurrentPhaseIndex()
+        const cardIndex = phaseCardIndices?.[currentPhase] ?? 0
+        reportProgress(clientId, phaseIndex * 100 + cardIndex)
+    }
+  }, [currentPhase, phaseCardIndices, cards, clientId, reportProgress, getCurrentPhaseIndex])
+
+  const phaseCardIndicesActual = phaseCardIndices // use the one from useSessionStore
+
+  // Check if all participants are at current step
+  const allReady = participants.every(p => {
+      const progress = participantsProgress[p]
+      const phaseIndex = getCurrentPhaseIndex()
+      const cardIndex = phaseCardIndices[currentPhase] ?? 0
+      return progress === phaseIndex * 100 + cardIndex
+  })
+  
+  const handleNext = () => {
+    // Only advance if all are ready (or just for testing, allow it if admin)
+    if (!allReady && user?.id !== workshopAdminId) {
+        alert("Attente des autres participants...")
+        return
+    }
+    goToNextCard()
+  }
+
   // ── 5. WS Navigation Listeners ────────────────────────────────────────────────
   useEffect(() => {
     const handleDrawCard = () => {
@@ -167,11 +211,44 @@ export default function GroupPage() {
 
     window.addEventListener('group_draw_card', handleDrawCard)
     window.addEventListener('group_next_phase', handleNextPhaseWS)
+    window.addEventListener('group_request_state', handleRequestState)
+    window.addEventListener('group_send_state', handleSendState)
+
     return () => {
       window.removeEventListener('group_draw_card', handleDrawCard)
       window.removeEventListener('group_next_phase', handleNextPhaseWS)
+      window.removeEventListener('group_request_state', handleRequestState)
+      window.removeEventListener('group_send_state', handleSendState)
     }
-  }, [sessionId, stopTimer, startTimer, goToNextCard, goToNextPhase, setCurrentAnswer, setCurrentQuestions, setCurrentRating])
+  }, [sessionId, stopTimer, startTimer, goToNextCard, goToNextPhase, setCurrentAnswer, setCurrentQuestions, setCurrentRating, sendMessage, clientId, currentPhase, phaseCardIndices, setCurrentPhase, setPhaseCardIndex])
+
+  // Request state on connection
+  useEffect(() => {
+    if (isConnected && clientId) {
+      sendMessage('request_state', { sender_id: clientId })
+    }
+  }, [isConnected, sendMessage, clientId])
+
+  // Handlers for Request/Send State
+  const handleRequestState = (e: any) => {
+    const { sender_id } = e.detail
+    if (sender_id !== clientId) {
+      sendMessage('send_state', {
+        target_id: sender_id,
+        state: { currentPhase, phaseCardIndices }
+      })
+    }
+  }
+
+  const handleSendState = (e: any) => {
+    const { target_id, state } = e.detail
+    if (target_id === clientId) {
+      setCurrentPhase(state.currentPhase)
+      state.phaseCardIndices && Object.keys(state.phaseCardIndices).forEach(phase => 
+          setPhaseCardIndex(phase as CardPhase, state.phaseCardIndices[phase])
+      )
+    }
+  }
 
   // ── Handlers ─────────────────────────────────────────────────────────────────
   const handleSendChat = (e: React.FormEvent) => {
@@ -235,10 +312,11 @@ export default function GroupPage() {
   useEffect(() => {
     if (isAdmin && groupPhaseState === 'voting') {
       // Need at least one participant and everyone must have voted
+      const participantsList = workshopParticipants ?? participants
       const totalVoters = Object.keys(groupVotes).length
-      const allVoted = participants.length > 0 && participants.every(p => groupVotes[p] !== undefined)
+      const allVoted = participantsList.length > 0 && participantsList.every(p => groupVotes[typeof p === 'string' ? p : p.user_id] !== undefined)
       if (allVoted) {
-        const allAccepted = participants.every(p => groupVotes[p] === 'accept')
+        const allAccepted = participantsList.every(p => groupVotes[typeof p === 'string' ? p : p.user_id] === 'accept')
         if (allAccepted) {
           sendMessage('next_phase')
         } else {
@@ -247,7 +325,7 @@ export default function GroupPage() {
         }
       }
     }
-  }, [isAdmin, groupPhaseState, groupVotes, participants, sendMessage, t])
+  }, [isAdmin, groupPhaseState, groupVotes, participants, workshopParticipants, sendMessage, t])
 
   async function handleSummarize() {
     if (!sessionId || !token) return
@@ -404,7 +482,7 @@ export default function GroupPage() {
           </div>
         </header>
 
-        <div className="w-full max-w-2xl">
+        <div className="w-full max-w-5xl">
 
           {/* Phase stepper */}
           <div className="flex items-center gap-0 justify-center mb-8">
@@ -443,38 +521,46 @@ export default function GroupPage() {
             })}
           </div>
 
-          {/* Card */}
-          {currentCard && (
-            <AnimatePresence mode="wait">
-              <motion.article
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            {/* Card */}
+            {currentCard && (
+              <AnimatePresence mode="wait">
+                <motion.article
                 key={currentCard.id}
-                initial={{ x: 60, opacity: 0, scale: 0.97 }}
-                animate={{ x: 0, opacity: 1, scale: 1 }}
-                exit={{ x: -60, opacity: 0, scale: 0.97 }}
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
                 transition={{ type: 'spring', stiffness: 300, damping: 28 }}
-                className="relative rounded-3xl p-8 mb-6 overflow-hidden"
-                style={{
-                  background: `radial-gradient(ellipse at top right, ${cfg.glow}, var(--bg-surface) 60%)`,
-                  border: `1px solid ${cfg.border}`,
-                  boxShadow: `0 20px 60px rgba(0,0,0,0.4), 0 0 30px ${cfg.glow}`,
-                  minHeight: 180,
-                }}
+                className="relative z-[3] flex min-h-[440px] w-full flex-col justify-between overflow-hidden rounded-[26px] border bg-[var(--paper)] px-7 py-7 shadow-[0_16px_36px_-12px_rgba(44,38,32,0.22)] sm:px-8"
+                style={{ borderColor: 'var(--line)' }}
               >
-                <div
-                  aria-hidden
-                  className="absolute top-0 right-0 w-36 h-36 opacity-20 pointer-events-none"
-                  style={{ background: `radial-gradient(circle at top right, ${cfg.color}, transparent 70%)`, borderRadius: '0 1.5rem 0 0' }}
-                />
-                <div className="inline-flex items-center gap-2 text-xs font-semibold px-3 py-1 rounded-full mb-5"
-                  style={{ background: `${cfg.color}20`, color: cfg.color, border: `1px solid ${cfg.color}40` }}>
-                  {cfg.icon} {cfg.label}
+                <div aria-hidden className="absolute left-0 right-0 top-0 h-[7px]" style={{ background: cfg.color }} />
+
+                <div className="mb-4 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-[9px] text-[15px] font-semibold text-white" style={{ background: cfg.color }}>
+                      {cfg.icon}
+                    </span>
+                    <div>
+                      <div className="text-[13px] font-bold uppercase tracking-[0.05em]" style={{ color: 'var(--text-muted)' }}>
+                        {cfg.label}
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <blockquote
-                  className="relative text-xl sm:text-2xl font-semibold leading-relaxed"
-                  style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}
-                >
-                  "{currentCard.question_text}"
-                </blockquote>
+
+                <div className="relative mb-4 flex-1">
+                  <div aria-hidden className="absolute right-0 top-0 h-32 w-32 rounded-full opacity-20" style={{ background: `radial-gradient(circle at top right, ${cfg.color}, transparent 70%)` }} />
+                  <div className="relative text-[clamp(20px,2.6vw,26px)] leading-[1.35] tracking-[-0.01em]" style={{ color: 'var(--text-primary)' }}>
+                    {currentCard.translations?.[locale] || currentCard.question_text}
+                  </div>
+                </div>
+
+                <div className="mt-2 flex items-center justify-between gap-4 border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <div className="text-[12.5px] leading-[1.5]" style={{ color: 'var(--text-muted)' }}>
+                    <b>{t('strategy_label')}</b> {cfg.label}
+                  </div>
+                </div>
               </motion.article>
             </AnimatePresence>
           )}
@@ -626,26 +712,22 @@ export default function GroupPage() {
                     Évaluation de la carte <span style={{ color: '#ef4444' }}>*</span>
                   </label>
                   <div className="flex gap-3">
-                    {(['like', 'dislike'] as const).map(r => (
-                      <button
-                        key={r}
-                        onClick={() => setCurrentRating(currentRating === r ? 'none' : r)}
-                        className="flex-1 py-3 rounded-2xl text-sm font-semibold transition-all"
-                        style={{
-                          background: currentRating === r
-                            ? r === 'like' ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.15)'
-                            : 'var(--bg-elevated)',
-                          border: `1.5px solid ${currentRating === r
-                            ? r === 'like' ? '#10b981' : '#ef4444'
-                            : 'var(--border-subtle)'}`,
-                          color: currentRating === r
-                            ? r === 'like' ? '#10b981' : '#ef4444'
-                            : 'var(--text-muted)',
-                        }}
-                      >
-                        {r === 'like' ? '👍 Utile' : '👎 Pas utile'}
-                      </button>
-                    ))}
+                    <RatingPill
+                      active={currentRating === 'like'}
+                      disabled={false}
+                      label={t('like_label')}
+                      emoji="👍"
+                      activeColor="#10b981"
+                      onClick={() => setCurrentRating(currentRating === 'like' ? 'none' : 'like')}
+                    />
+                    <RatingPill
+                      active={currentRating === 'dislike'}
+                      disabled={false}
+                      label={t('dislike_label')}
+                      emoji="👎"
+                      activeColor="#ef4444"
+                      onClick={() => setCurrentRating(currentRating === 'dislike' ? 'none' : 'dislike')}
+                    />
                   </div>
                 </div>
 
@@ -735,6 +817,7 @@ export default function GroupPage() {
               </motion.div>
             )}
           </AnimatePresence>
+          </div>
         </div>
       </main>
 

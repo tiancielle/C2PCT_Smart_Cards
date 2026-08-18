@@ -206,6 +206,7 @@ class CardOut(BaseModel):
     id: uuid.UUID
     phase: CardPhaseEnum
     question_text: str
+    translations: dict | None = None
     order_in_phase: int
     fos_type: str | None = None
 
@@ -216,6 +217,7 @@ class CardCreate(BaseModel):
     """Payload for creating a new card via POST /api/cards."""
     phase: CardPhaseEnum
     question_text: str
+    translations: dict | None = None
     order_in_phase: int = 0
     fos_type: str | None = None
 
@@ -224,6 +226,7 @@ class CardUpdate(BaseModel):
     """Payload for updating an existing card via PUT /api/cards/{id}."""
     phase: CardPhaseEnum | None = None
     question_text: str | None = None
+    translations: dict | None = None
     order_in_phase: int | None = None
     fos_type: str | None = None
 

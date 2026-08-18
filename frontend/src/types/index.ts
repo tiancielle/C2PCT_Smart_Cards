@@ -17,6 +17,7 @@ export interface Card {
   id: string
   phase: CardPhase
   question_text: string
+  translations?: Record<string, string>
   order_in_phase: number
   fos_type: string | null
   strategy?: string

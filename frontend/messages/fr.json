@@ -236,6 +236,8 @@
     "cognitive_insights": "Observations Cognitives (IA)",
     "event_type": "Type",
     "confidence_score": "Confiance",
-    "loading": "Chargement des données..."
+    "loading": "Chargement des données...",
+    "manage_cards": "Gérer les cartes",
+    "manage_workshops": "Gérer les ateliers"
   }
 }

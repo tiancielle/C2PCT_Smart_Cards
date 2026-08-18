@@ -27,6 +27,8 @@ interface GroupState {
   groupJustificationText: string
   groupVotes: Record<string, 'accept' | 'reject'>
   
+  // Participant progress (New)
+  participantsProgress: Record<string, number> // Map of clientId to currentCardIndex or similar
   
   // Actions
   connect: (workshopId: string, token: string) => void
@@ -41,6 +43,10 @@ interface GroupState {
   setGroupPhaseState: (state: 'answering' | 'justifying' | 'voting') => void
   setGroupJustificationText: (text: string) => void
   setGroupVotes: (votes: Record<string, 'accept' | 'reject'>) => void
+  setParticipantProgress: (clientId: string, progress: number) => void
+  
+  // Handler for progress updates
+  reportProgress: (clientId: string, progress: number) => void
 }
 
 export const useGroupStore = create<GroupState>((set, get) => ({
@@ -56,6 +62,7 @@ export const useGroupStore = create<GroupState>((set, get) => ({
   groupPhaseState: 'answering',
   groupJustificationText: '',
   groupVotes: {},
+  participantsProgress: {},
   
   connect: (workshopId: string, token: string) => {
     // Prevent multiple connections
@@ -142,6 +149,14 @@ export const useGroupStore = create<GroupState>((set, get) => ({
   },
   
   setGroupVotes: (votes) => set({ groupVotes: votes }),
+  setParticipantProgress: (clientId, progress) => {
+    set(state => ({
+      participantsProgress: { ...state.participantsProgress, [clientId]: progress }
+    }))
+  },
+  reportProgress: (clientId, progress) => {
+    get().sendMessage('report_progress', { clientId, progress })
+  },
   
   _handleMessage: (msg: { action: string; sender_id?: string; answer?: string; text?: string; [key: string]: unknown }) => {
     const { participants, chatMessages, clientId } = get()
@@ -194,6 +209,20 @@ export const useGroupStore = create<GroupState>((set, get) => ({
         window.dispatchEvent(new CustomEvent('group_next_phase', { detail: msg }))
         break
 
+      case 'request_state':
+        window.dispatchEvent(new CustomEvent('group_request_state', { detail: msg }))
+        break
+
+      case 'send_state':
+        window.dispatchEvent(new CustomEvent('group_send_state', { detail: msg }))
+        break
+
+      case 'report_progress':
+        if (msg.clientId && typeof msg.progress === 'number') {
+          get().setParticipantProgress(msg.clientId as string, msg.progress)
+        }
+        break
+        
       case 'submit_answer':
         if (msg.sender_id && !get().participantsSubmitted.includes(msg.sender_id)) {
           set({ participantsSubmitted: [...get().participantsSubmitted, msg.sender_id] })

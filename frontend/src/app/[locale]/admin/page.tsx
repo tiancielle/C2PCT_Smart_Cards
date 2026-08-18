@@ -141,15 +141,17 @@ export default function AdminDashboardPage() {
               <div className="h-4 w-px bg-[var(--border-subtle)]" />
               <button
                 onClick={() => router.push(`/${locale}/admin/cards`)}
-                className="text-sm font-semibold transition-opacity hover:opacity-70 text-blue-500"
+                className="px-4 py-2 rounded-xl text-sm font-semibold transition-all"
+                style={{ background: 'var(--bg-elevated)', color: 'var(--text-primary)', border: '1px solid var(--border-subtle)' }}
               >
-                Gérer les cartes
+                {t('manage_cards')}
               </button>
               <button
                 onClick={() => router.push(`/${locale}/admin/workshops`)}
-                className="text-sm font-semibold transition-opacity hover:opacity-70 text-blue-500"
+                className="px-4 py-2 rounded-xl text-sm font-semibold transition-all"
+                style={{ background: 'var(--bg-elevated)', color: 'var(--text-primary)', border: '1px solid var(--border-subtle)' }}
               >
-                Gérer les ateliers
+                {t('manage_workshops')}
               </button>
             </div>
             <h1 className="text-3xl font-bold mb-2" style={{ color: 'var(--text-primary)' }}>

@@ -227,6 +227,8 @@
     "cognitive_insights": "رؤى معرفية (ذكاء اصطناعي)",
     "event_type": "النوع",
     "confidence_score": "الثقة",
-    "loading": "جاري تحميل البيانات..."
+    "loading": "جاري تحميل البيانات...",
+    "manage_cards": "إدارة البطاقات",
+    "manage_workshops": "إدارة ورش العمل"
   }
 }

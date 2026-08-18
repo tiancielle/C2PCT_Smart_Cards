@@ -89,7 +89,7 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
       </button>
 
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mb-10">
-        <h1 className="text-4xl font-extrabold mb-2" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}> {String(workshop.name)}
+        <h1 className="text-4xl font-extrabold mb-2" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}> {String(workshop.nom)}
         </h1>
         <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
           Created on {new Date(workshop.created_at as string).toLocaleDateString()}
@@ -142,9 +142,9 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
             
             <div className="space-y-3 mb-6">
               {(workshop.participants as Array<{ user_id: string; email: string; role: string }>).map((p: { user_id: string; email: string; role: string }) => (
-                <div key={String(p.user_id)} className="flex justify-between items-center py-2 border-b last:border-0" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <span className="text-sm" style={{ color: 'var(--text-primary)' }}>{p.email}</span>
-                  <span className="text-xs px-2 py-1 rounded" style={{ background: p.role === 'admin' ? 'rgba(124,58,237,0.2)' : 'transparent', color: p.role === 'admin' ? '#a78bfa' : 'var(--text-muted)' }}>
+                <div key={String(p.user_id)} className="flex justify-between items-center py-2.5 px-3 rounded-xl" style={{ background: 'var(--bg-elevated)' }}>
+                  <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{p.email}</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full" style={{ background: p.role === 'admin' ? 'rgba(124,58,237,0.15)' : 'rgba(156,163,175,0.15)', color: p.role === 'admin' ? '#7c3aed' : 'var(--text-muted)' }}>
                     {p.role}
                   </span>
                 </div>
@@ -152,20 +152,20 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
             </div>
 
             {isAdmin && (
-              <form onSubmit={handleInvite}>
-                <h3 className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>Invite Member</h3>
-                <div className="flex gap-2">
+              <form onSubmit={handleInvite} className="mt-6 pt-6 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                <h3 className="text-xs font-bold uppercase tracking-wider mb-3" style={{ color: 'var(--text-muted)' }}>Invite New Member</h3>
+                <div className="flex flex-col gap-3">
                   <input 
                     type="email" 
                     value={inviteEmail} 
                     onChange={e => setInviteEmail(e.target.value)} 
                     placeholder="Email address..." 
-                    className="flex-1 px-3 py-2 text-sm rounded-lg outline-none"
+                    className="w-full px-4 py-2.5 text-sm rounded-xl outline-none"
                     style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)' }}
                     required
                   />
-                  <button type="submit" className="px-3 py-2 text-sm rounded-lg text-white font-semibold" style={{ background: '#7c3aed' }}>
-                    Send
+                  <button type="submit" className="w-full py-2.5 text-sm rounded-xl text-white font-semibold transition-all hover:opacity-90" style={{ background: '#7c3aed' }}>
+                    Send Invitation
                   </button>
                 </div>
               </form>

@@ -145,6 +145,11 @@ class Card(Base):
         nullable=False,
         comment="The prompt/question displayed to the user on the card.",
     )
+    translations: Mapped[dict | None] = mapped_column(
+        PortableJSONB(),
+        nullable=True,
+        comment="JSON object of translations for question_text, e.g. {'fr': '...', 'es': '...'}",
+    )
     fos_type: Mapped[str | None] = mapped_column(
         String(64),
         nullable=True,

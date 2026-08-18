@@ -10,47 +10,12 @@ import { useAuthStore } from '@/store/useAuthStore'
 import FacilitatorModal from '@/components/chat/FacilitatorModal'
 import CoachMenu from '@/components/chat/CoachMenu'
 import AgentResponseDrawer, { AgentRoleType } from '@/components/chat/AgentResponseDrawer'
+import { RatingPill } from '@/components/RatingPill'
 import {
   PHASE_DECK_INFO,
   PHASE_ORDER,
   useSessionStore,
 } from '@/store/useSessionStore'
-
-function RatingPill({
-  active,
-  disabled,
-  label,
-  emoji,
-  activeColor,
-  onClick,
-}: {
-  active: boolean
-  disabled: boolean
-  label: string
-  emoji: string
-  activeColor: string
-  onClick: () => void
-}) {
-  return (
-    <motion.button
-      whileHover={disabled ? undefined : { scale: 1.04 }}
-      whileTap={disabled ? undefined : { scale: 0.96 }}
-      onClick={disabled ? undefined : onClick}
-      disabled={disabled}
-      className="flex flex-col items-center gap-1.5 rounded-[18px] border px-4 py-3 transition-all"
-      style={{
-        background: active ? `${activeColor}16` : 'var(--paper)',
-        borderColor: active ? activeColor : 'var(--line)',
-        color: active ? activeColor : 'var(--ink-soft)',
-        boxShadow: active ? `0 0 18px ${activeColor}26` : 'none',
-        opacity: disabled && !active ? 0.6 : 1,
-      }}
-    >
-      <span className="text-[22px] leading-none">{emoji}</span>
-      <span className="text-xs font-semibold">{label}</span>
-    </motion.button>
-  )
-}
 
 function ArrowIcon({ direction }: { direction: 'left' | 'right' }) {
   return (
@@ -809,7 +774,7 @@ export default function CardsPage() {
                         <div aria-hidden className="absolute right-0 top-0 h-32 w-32 rounded-full opacity-20" style={{ background: `radial-gradient(circle at top right, ${phaseInfo.color}, transparent 70%)` }} />
                         <div className="flex items-start justify-between gap-4">
                           <div className="relative text-[clamp(20px,2.6vw,26px)] leading-[1.35] tracking-[-0.01em]" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
-                            {currentCard.question_text}
+                            {currentCard.translations?.[locale] || currentCard.question_text}
                           </div>
                           <button
                             onClick={handleEnlightenMe}
