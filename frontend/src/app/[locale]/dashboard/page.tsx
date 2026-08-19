@@ -8,6 +8,7 @@ import { motion } from 'framer-motion'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useSessionStore } from '@/store/useSessionStore'
 import { createSession, fetchWorkshops, fetchPendingInvitations, acceptInvitation, createWorkshop } from '@/lib/api'
+import { Sparkles, ThumbsUp, Brain, Users, FolderOpen } from 'lucide-react'
 
 const PHASE_ORDER = [
   'understand',
@@ -119,19 +120,11 @@ export default function DashboardPage() {
   }
 
   const stats = [
-    { label: t('cards_reviewed'), value: completedCount, icon: '🃏' },
-    { label: 'Liked', value: likedCount, icon: '👍' },
+    { label: t('cards_reviewed'), value: completedCount, icon: <Sparkles size={24} /> },
+    { label: 'Liked', value: likedCount, icon: <ThumbsUp size={24} /> },
   ]
 
-  const challenges = [
-    { key: 'understand', phase: 'Understand', icon: '🧐', color: '#8b5cf6', description: 'Gain a deep understanding of the problem and its context.' },
-    { key: 'decompose', phase: 'Decompose', icon: '🧩', color: '#f97316', description: 'Break down complex problems into manageable parts.' },
-    { key: 'structure', phase: 'Structure', icon: '🏗️', color: '#3b82f6', description: 'Organize your thoughts and solutions in a clear structure.' },
-    { key: 'transfer_generalize', phase: 'Transfer & Generalize', icon: '🔄', color: '#14b8a6', description: 'Apply learned concepts to new contexts and problems.' },
-    { key: 'communicate', phase: 'Communicate', icon: '🗣️', color: '#e11d48', description: 'Effectively convey your ideas and solutions to others.' },
-    { key: 'evaluate_improve', phase: 'Evaluate & Improve', icon: '🔧', color: '#facc15', description: 'Critically assess your work and seek ways to enhance it.' },
-    { key: 'metacognition', phase: 'Metacognition', icon: '🧠', color: '#6366f1', description: 'Reflect on your thinking and learning processes.' }
-  ]
+
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--bg-base)' }}>
@@ -150,7 +143,7 @@ export default function DashboardPage() {
         style={{ borderColor: 'var(--border-subtle)', background: 'var(--bg-surface)' }}
       >
         <div className="flex items-center gap-3">
-          <span className="text-2xl">🃏</span>
+          <Sparkles size={28} className="text-purple-600" />
           <span className="font-bold text-lg" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
             C2PCT
           </span>
@@ -268,7 +261,7 @@ export default function DashboardPage() {
               onClick={handleStartSession}
             >
               <div>
-                <div className="text-4xl mb-4">🧠</div>
+                <div className="mb-4 text-purple-600"><Brain size={40} strokeWidth={1.5} /></div>
                 <h3 className="text-lg font-bold mb-2" style={{ color: 'var(--text-primary)' }}>
                   {t('mode_individual_title')}
                 </h3>
@@ -305,7 +298,7 @@ export default function DashboardPage() {
             >
               <div className="flex justify-between items-start mb-6">
                 <div>
-                  <div className="text-4xl mb-4">👥</div>
+                  <div className="mb-4 text-cyan-600"><Users size={40} strokeWidth={1.5} /></div>
                   <h3 className="text-lg font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
                     {t('mode_group_title')}
                   </h3>
@@ -371,7 +364,7 @@ export default function DashboardPage() {
                 <h4 className="text-xs font-bold uppercase tracking-wider mb-3" style={{ color: 'var(--text-muted)' }}>My Workshops</h4>
                 {workshops.length === 0 ? (
                   <div className="flex-1 flex flex-col items-center justify-center text-center p-6 border-2 border-dashed rounded-2xl" style={{ borderColor: 'var(--border-subtle)' }}>
-                    <div className="text-2xl mb-2 opacity-50">📂</div>
+                    <div className="mb-2 opacity-50"><FolderOpen size={28} /></div>
                     <p className="text-xs" style={{ color: 'var(--text-muted)' }}>No workshops yet.<br/>Create one or wait for an invite.</p>
                   </div>
                 ) : (

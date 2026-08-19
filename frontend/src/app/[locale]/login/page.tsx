@@ -7,6 +7,7 @@ import { useTranslations, useLocale } from 'next-intl'
 import { motion } from 'framer-motion'
 import { authLogin, authMe } from '@/lib/api-auth'
 import { useAuthStore } from '@/store/useAuthStore'
+import { Sparkles } from 'lucide-react'
 
 export default function LoginPage() {
   const t = useTranslations('auth')
@@ -61,7 +62,7 @@ export default function LoginPage() {
       >
         {/* Logo */}
         <div className="text-center mb-8">
-          <span className="text-4xl">🃏</span>
+          <Sparkles size={48} className="mx-auto text-purple-600 mb-2" />
           <h1
             className="text-3xl font-extrabold mt-3"
             style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.02em', color: 'var(--text-primary)' }}

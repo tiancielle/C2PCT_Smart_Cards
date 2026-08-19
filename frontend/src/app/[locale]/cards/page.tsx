@@ -10,6 +10,7 @@ import { useAuthStore } from '@/store/useAuthStore'
 import FacilitatorModal from '@/components/chat/FacilitatorModal'
 import CoachMenu from '@/components/chat/CoachMenu'
 import AgentResponseDrawer, { AgentRoleType } from '@/components/chat/AgentResponseDrawer'
+import { Lightbulb, Brain, ThumbsUp, ThumbsDown, Mic, Square } from 'lucide-react'
 import { RatingPill } from '@/components/RatingPill'
 import {
   PHASE_DECK_INFO,
@@ -620,7 +621,7 @@ export default function CardsPage() {
                 borderColor: isRecording ? 'rgba(239,68,68,0.35)' : 'var(--line)',
               }}
             >
-              {isRecording ? <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" /> Stop Rec</span> : '🎙️ Rec'}
+              {isRecording ? <span className="flex items-center gap-2"><Square fill="currentColor" size={10} className="text-red-500 animate-pulse inline" /> Stop Rec</span> : <><Mic size={14} className="mr-1 inline" /> Rec</>}
             </button>
             <span className="rounded-full border px-3 py-1.5 text-xs font-semibold" style={{ background: 'var(--paper)', color: 'var(--ink-soft)', borderColor: 'var(--line)' }}>
               {tNav(userInteractions.length === 1 ? 'interactions' : 'interactions_plural', { count: userInteractions.length })}
@@ -781,7 +782,7 @@ export default function CardsPage() {
                             className="flex-shrink-0 flex items-center justify-center w-11 h-11 rounded-full bg-orange-100 text-orange-500 hover:bg-orange-200 hover:scale-105 transition-transform shadow-sm"
                             title="Éclairez-moi (Agent Créativité)"
                           >
-                            <span className="text-xl">💡</span>
+                            <Lightbulb size={24} />
                           </button>
                         </div>
                       </div>
@@ -865,7 +866,7 @@ export default function CardsPage() {
                         active={currentRating === 'like'}
                         disabled={submitting}
                         label={t('useful')}
-                        emoji="👍"
+                        icon={<ThumbsUp size={22} strokeWidth={2.5} />}
                         activeColor="#10b981"
                         onClick={() => handleRatingChange('like')}
                       />
@@ -873,7 +874,7 @@ export default function CardsPage() {
                         active={currentRating === 'dislike'}
                         disabled={submitting}
                         label={t('not_useful')}
-                        emoji="👎"
+                        icon={<ThumbsDown size={22} strokeWidth={2.5} />}
                         activeColor="#ef4444"
                         onClick={() => handleRatingChange('dislike')}
                       />
@@ -889,7 +890,7 @@ export default function CardsPage() {
                       className="w-full sm:w-auto rounded-full border px-5 py-3.5 text-sm font-bold transition-all shadow-sm"
                       style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#2563eb' }}
                     >
-                      Je suis bloqué 🧠
+                      <Brain size={18} className="mr-2 inline" /> Je suis bloqué
                     </motion.button>
 
                     <div className="flex-1 flex gap-3 w-full">

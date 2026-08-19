@@ -208,7 +208,10 @@
     "accept_btn": "قبول",
     "reject_btn": "رفض",
     "waiting_votes": "في انتظار تصويت الزملاء...",
-    "vote_rejected": "تم رفض التبرير. يرجى المراجعة."
+    "vote_rejected": "تم رفض التبرير. يرجى المراجعة.",
+    "strategy_label": "الاستراتيجية:",
+    "like_label": "مفيد",
+    "dislike_label": "غير مفيد"
   },
   "admin": {
     "title": "لوحة القيادة العلمية",

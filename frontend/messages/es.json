@@ -208,7 +208,10 @@
     "accept_btn": "Aceptar",
     "reject_btn": "Rechazar",
     "waiting_votes": "Esperando los votos de los compañeros...",
-    "vote_rejected": "La justificación fue rechazada. Por favor revise."
+    "vote_rejected": "La justificación fue rechazada. Por favor revise.",
+    "strategy_label": "Estrategia:",
+    "like_label": "Útil",
+    "dislike_label": "No útil"
   },
   "admin": {
     "title": "Panel Científico",

@@ -217,7 +217,10 @@
     "accept_btn": "Accepter",
     "reject_btn": "Refuser",
     "waiting_votes": "En attente des votes des pairs...",
-    "vote_rejected": "La justification a été refusée. Veuillez corriger."
+    "vote_rejected": "La justification a été refusée. Veuillez corriger.",
+    "strategy_label": "Stratégie :",
+    "like_label": "Utile",
+    "dislike_label": "Pas utile"
   },
   "admin": {
     "title": "Tableau de Bord Scientifique",

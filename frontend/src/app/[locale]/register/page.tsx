@@ -7,6 +7,7 @@ import { useTranslations, useLocale } from 'next-intl'
 import { motion, AnimatePresence } from 'framer-motion'
 import { authRegister, authMe } from '@/lib/api-auth'
 import { useAuthStore } from '@/store/useAuthStore'
+import { Sparkles } from 'lucide-react'
 
 const EXPERIENCE_LEVELS = ['none', 'beginner', 'intermediate', 'advanced', 'expert'] as const
 const EDUCATION_LEVELS = ['high_school', 'bachelor', 'master', 'phd', 'other'] as const
@@ -104,7 +105,7 @@ export default function RegisterPage() {
       >
         {/* Header */}
         <div className="text-center mb-8">
-          <span className="text-4xl">🃏</span>
+          <Sparkles size={48} className="mx-auto text-purple-600 mb-2" />
           <h1
             className="text-3xl font-extrabold mt-3"
             style={{ fontFamily: 'var(--font-display)', letterSpacing: '-0.02em', color: 'var(--text-primary)' }}

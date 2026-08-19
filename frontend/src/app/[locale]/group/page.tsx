@@ -4,7 +4,11 @@ import { useEffect, useState, useRef, useCallback } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useTranslations, useLocale } from 'next-intl'
 import { AnimatePresence, motion } from 'framer-motion'
-import { fetchCards, completeSession } from '@/lib/api'
+import { fetchCards, completeSession, getFacilitatorMessage, startAgentConversation } from '@/lib/api'
+import FacilitatorModal from '@/components/chat/FacilitatorModal'
+import CoachMenu from '@/components/chat/CoachMenu'
+import AgentResponseDrawer, { AgentRoleType } from '@/components/chat/AgentResponseDrawer'
+import { Lightbulb, Brain, ThumbsUp, ThumbsDown, Check, X, Mic, Square, Users } from 'lucide-react'
 import { useGroupStore } from '@/store/useGroupStore'
 import { useAuthStore } from '@/store/useAuthStore'
 import {
@@ -68,6 +72,16 @@ export default function GroupPage() {
   const [summarizing, setSummarizing] = useState(false)
   const [summary, setSummary] = useState<string | null>(null)
   const [isHydrated, setIsHydrated] = useState(false)
+
+  // AI Agent States
+  const [isFacilitatorOpen, setIsFacilitatorOpen] = useState(false)
+  const [facilitatorContent, setFacilitatorContent] = useState('')
+  const [isCoachMenuOpen, setIsCoachMenuOpen] = useState(false)
+  const [isResponseDrawerOpen, setIsResponseDrawerOpen] = useState(false)
+  const [responseAgentType, setResponseAgentType] = useState<AgentRoleType>(null)
+  const [conversationId, setConversationId] = useState('')
+  const [initialAgentMessage, setInitialAgentMessage] = useState('')
+  const [agentLoading, setAgentLoading] = useState(false)
   const chatRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -120,6 +134,76 @@ export default function GroupPage() {
 
     return () => { disconnect() }
   }, [isHydrated, sessionId, workshopId, locale, router, token, setSession, connect, disconnect])
+
+  // ── 1.5 AI Agent Handlers ────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!isHydrated || !sessionId || !currentPhase) return
+    async function triggerFacilitator() {
+      setAgentLoading(true)
+      setIsFacilitatorOpen(true)
+      try {
+        const res = await getFacilitatorMessage(sessionId!, currentPhase)
+        setFacilitatorContent(res.message)
+      } catch (err) {
+        console.error(err)
+        setFacilitatorContent("Bienvenue dans cette nouvelle phase. Prenez le temps d'analyser la situation.")
+      } finally {
+        setAgentLoading(false)
+      }
+    }
+    triggerFacilitator()
+  }, [currentPhase, isHydrated, sessionId])
+
+  async function handleCoachStrategy(strategyName: string) {
+    if (!token || !currentCard) return
+    setAgentLoading(true)
+    setResponseAgentType('coach')
+    setIsCoachMenuOpen(false)
+    try {
+      const { conversation_id, message } = await startAgentConversation(
+        token,
+        'coach',
+        currentPhase,
+        { strategy_name: strategyName, user_answer: currentAnswer || '' },
+        sessionId ?? undefined,
+      )
+      setConversationId(conversation_id)
+      setInitialAgentMessage(message)
+      setIsResponseDrawerOpen(true)
+    } catch (err) {
+      console.error(err)
+      setInitialAgentMessage("Désolé, je n'ai pas pu démarrer la session de coaching pour le moment.")
+      setConversationId('error')
+      setIsResponseDrawerOpen(true)
+    } finally {
+      setAgentLoading(false)
+    }
+  }
+
+  async function handleEnlightenMe() {
+    if (!token || !currentCard) return
+    setAgentLoading(true)
+    setResponseAgentType('creativity')
+    try {
+      const { conversation_id, message } = await startAgentConversation(
+        token,
+        'creativity',
+        currentPhase,
+        { card_text: currentCard.question_text },
+        sessionId ?? undefined,
+      )
+      setConversationId(conversation_id)
+      setInitialAgentMessage(message)
+      setIsResponseDrawerOpen(true)
+    } catch (err) {
+      console.error(err)
+      setInitialAgentMessage("Désolé, je n'ai pas pu démarrer la session créativité pour le moment.")
+      setConversationId('error')
+      setIsResponseDrawerOpen(true)
+    } finally {
+      setAgentLoading(false)
+    }
+  }
 
   // ── 2. Load cards ────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -176,7 +260,8 @@ export default function GroupPage() {
         alert("Attente des autres participants...")
         return
     }
-    goToNextCard()
+    const elapsed = stopTimer()
+    goToNextCard(elapsed)
   }
 
   // ── 5. WS Navigation Listeners ────────────────────────────────────────────────
@@ -473,11 +558,11 @@ export default function GroupPage() {
               }}
             >
               {isRecording
-                ? <><span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />Stop Rec</>
-                : '🎙️ Rec'}
+                ? <><Square fill="currentColor" size={10} className="mr-1 inline animate-pulse text-red-500" /> Stop Rec</>
+                : <><Mic size={14} className="mr-1 inline" /> Rec</>}
             </button>
             <span className="text-xs px-3 py-1.5 rounded-full" style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)', border: '1px solid var(--border-subtle)' }}>
-              👥 {participants.length}
+              <Users size={14} className="mr-1 inline" /> {participants.length}
             </span>
           </div>
         </header>
@@ -551,8 +636,17 @@ export default function GroupPage() {
 
                 <div className="relative mb-4 flex-1">
                   <div aria-hidden className="absolute right-0 top-0 h-32 w-32 rounded-full opacity-20" style={{ background: `radial-gradient(circle at top right, ${cfg.color}, transparent 70%)` }} />
-                  <div className="relative text-[clamp(20px,2.6vw,26px)] leading-[1.35] tracking-[-0.01em]" style={{ color: 'var(--text-primary)' }}>
-                    {currentCard.translations?.[locale] || currentCard.question_text}
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="relative text-[clamp(20px,2.6vw,26px)] leading-[1.35] tracking-[-0.01em]" style={{ color: 'var(--text-primary)' }}>
+                      {currentCard.translations?.[locale] || currentCard.question_text}
+                    </div>
+                    <button
+                      onClick={handleEnlightenMe}
+                      className="flex-shrink-0 flex items-center justify-center w-11 h-11 rounded-full bg-orange-100 text-orange-500 hover:bg-orange-200 hover:scale-105 transition-transform shadow-sm"
+                      title="Éclairez-moi (Agent Créativité)"
+                    >
+                      <span className="text-xl">💡</span>
+                    </button>
                   </div>
                 </div>
 
@@ -619,7 +713,7 @@ export default function GroupPage() {
                             </div>
                           ) : (
                             <div className="text-center text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
-                              Vous avez voté {groupVotes[clientId!] === 'accept' ? '👍' : '👎'}
+                              Vous avez voté {groupVotes[clientId!] === 'accept' ? <ThumbsUp size={16} className="inline ml-1" /> : <ThumbsDown size={16} className="inline ml-1" />}
                             </div>
                           )}
                           <div className="p-4 rounded-xl text-center text-sm font-semibold" style={{ background: 'var(--bg-base)', color: 'var(--text-muted)' }}>
@@ -641,14 +735,14 @@ export default function GroupPage() {
                             className="flex-1 py-3 rounded-xl font-bold text-sm text-white"
                             style={{ background: '#10b981' }}
                           >
-                            ✓ {t('accept_btn')}
+                            <Check size={16} className="mr-1 inline" /> {t('accept_btn')}
                           </button>
                           <button
                             onClick={() => handleVote('reject')}
                             className="flex-1 py-3 rounded-xl font-bold text-sm text-white"
                             style={{ background: '#ef4444' }}
                           >
-                            ✕ {t('reject_btn')}
+                            <X size={16} className="mr-1 inline" /> {t('reject_btn')}
                           </button>
                         </div>
                       ) : groupPhaseState === 'voting' && groupVotes[clientId!] ? (
@@ -716,7 +810,7 @@ export default function GroupPage() {
                       active={currentRating === 'like'}
                       disabled={false}
                       label={t('like_label')}
-                      emoji="👍"
+                      icon={<ThumbsUp size={22} strokeWidth={2.5} />}
                       activeColor="#10b981"
                       onClick={() => setCurrentRating(currentRating === 'like' ? 'none' : 'like')}
                     />
@@ -724,7 +818,7 @@ export default function GroupPage() {
                       active={currentRating === 'dislike'}
                       disabled={false}
                       label={t('dislike_label')}
-                      emoji="👎"
+                      icon={<ThumbsDown size={22} strokeWidth={2.5} />}
                       activeColor="#ef4444"
                       onClick={() => setCurrentRating(currentRating === 'dislike' ? 'none' : 'dislike')}
                     />
@@ -733,30 +827,45 @@ export default function GroupPage() {
 
                 {/* Validation hint */}
                 {!isFormValid && (currentAnswer.trim() || currentRating !== 'none') && (
-                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <p className="text-xs mb-4" style={{ color: 'var(--text-muted)' }}>
                     {!currentAnswer.trim() && '⚠️ La réponse est obligatoire. '}
                     {currentRating === 'none' && '⚠️ L\'évaluation est obligatoire.'}
                   </p>
                 )}
 
                 {/* Submit */}
-                <motion.button
-                  whileHover={{ scale: isFormValid ? 1.02 : 1 }}
-                  whileTap={{ scale: isFormValid ? 0.97 : 1 }}
-                  onClick={handleSubmitAnswer}
-                  disabled={!isFormValid}
-                  className="w-full py-4 rounded-2xl font-bold text-sm text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-                  style={{
-                    background: isFormValid
-                      ? `linear-gradient(135deg, ${cfg.color}dd, ${cfg.color})`
-                      : 'var(--bg-elevated)',
-                    boxShadow: isFormValid ? `0 4px 20px ${cfg.glow}` : 'none',
-                    color: isFormValid ? '#fff' : 'var(--text-muted)',
-                    border: isFormValid ? 'none' : '1px solid var(--border-muted)',
-                  }}
-                >
-                  ✓ Valider ma réponse
-                </motion.button>
+                <div className="mt-6 flex flex-col sm:flex-row items-center gap-3">
+                  <motion.button
+                    id="btn-stuck-group"
+                    whileHover={{ scale: 1.01 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={() => setIsCoachMenuOpen(true)}
+                    className="w-full sm:w-auto rounded-full border px-5 py-3.5 text-sm font-bold transition-all shadow-sm"
+                    style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#2563eb' }}
+                  >
+                    <Brain size={18} className="mr-2 inline" /> Je suis bloqué
+                  </motion.button>
+
+                  <div className="flex-1 flex gap-3 w-full">
+                    <motion.button
+                      whileHover={{ scale: isFormValid ? 1.02 : 1 }}
+                      whileTap={{ scale: isFormValid ? 0.97 : 1 }}
+                      onClick={handleSubmitAnswer}
+                      disabled={!isFormValid}
+                      className="w-full py-3.5 rounded-full font-bold text-sm text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                      style={{
+                        background: isFormValid
+                          ? `linear-gradient(135deg, ${cfg.color}dd, ${cfg.color})`
+                          : 'var(--bg-elevated)',
+                        boxShadow: isFormValid ? `0 4px 20px ${cfg.glow}` : 'none',
+                        color: isFormValid ? '#fff' : 'var(--text-muted)',
+                        border: isFormValid ? 'none' : '1px solid var(--border-muted)',
+                      }}
+                    >
+                      <Check size={18} className="mr-2 inline" /> Valider ma réponse
+                    </motion.button>
+                  </div>
+                </div>
               </motion.div>
             ) : (
               <motion.div
@@ -873,6 +982,27 @@ export default function GroupPage() {
           </button>
         </form>
       </aside>
+
+      {/* ── AI Agent Modals ── */}
+      <FacilitatorModal
+        isOpen={isFacilitatorOpen}
+        onClose={() => setIsFacilitatorOpen(false)}
+        content={facilitatorContent}
+        isLoading={agentLoading}
+      />
+      <CoachMenu
+        isOpen={isCoachMenuOpen}
+        onClose={() => setIsCoachMenuOpen(false)}
+        onSelectStrategy={handleCoachStrategy}
+      />
+      <AgentResponseDrawer
+        isOpen={isResponseDrawerOpen}
+        onClose={() => setIsResponseDrawerOpen(false)}
+        agentType={responseAgentType}
+        initialMessage={initialAgentMessage}
+        conversationId={conversationId}
+        token={token ?? ''}
+      />
     </div>
   )
 }

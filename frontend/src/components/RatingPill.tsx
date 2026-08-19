@@ -6,14 +6,14 @@ export function RatingPill({
   active,
   disabled,
   label,
-  emoji,
+  icon,
   activeColor,
   onClick,
 }: {
   active: boolean
   disabled: boolean
   label: string
-  emoji: string
+  icon: React.ReactNode
   activeColor: string
   onClick: () => void
 }) {
@@ -32,7 +32,7 @@ export function RatingPill({
         opacity: disabled && !active ? 0.6 : 1,
       }}
     >
-      <span className="text-[22px] leading-none">{emoji}</span>
+      <div className="flex items-center justify-center text-[22px] leading-none mb-0.5">{icon}</div>
       <span className="text-xs font-semibold">{label}</span>
     </motion.button>
   )
