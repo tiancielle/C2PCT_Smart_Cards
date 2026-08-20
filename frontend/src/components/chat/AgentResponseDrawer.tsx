@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { useTranslations } from 'next-intl'
 import { replyToAgentConversation, concludeAgentConversation } from '@/lib/api'
 import type { ChatMessage } from '@/lib/api'
 
@@ -19,25 +20,6 @@ interface Props {
   token: string
 }
 
-const THEME = {
-  coach: {
-    title: 'Coach Cognitif',
-    icon: '🧠',
-    gradient: 'linear-gradient(135deg, #4f46e5, #3b82f6)',
-    border: 'rgba(59, 130, 246, 0.3)',
-    shadow: '0 4px 30px rgba(59, 130, 246, 0.2)',
-    bubble: { bg: '#eef2ff', text: '#1e1b4b' },
-  },
-  creativity: {
-    title: 'Agent Créativité',
-    icon: '💡',
-    gradient: 'linear-gradient(135deg, #f59e0b, #ea580c)',
-    border: 'rgba(245, 158, 11, 0.3)',
-    shadow: '0 4px 30px rgba(245, 158, 11, 0.2)',
-    bubble: { bg: '#fffbeb', text: '#78350f' },
-  },
-}
-
 export default function AgentResponseDrawer({
   isOpen,
   onClose,
@@ -46,7 +28,22 @@ export default function AgentResponseDrawer({
   conversationId,
   token,
 }: Props) {
-  const theme = agentType ? THEME[agentType] : THEME.coach
+  const t = useTranslations('chat')
+  const theme = agentType === 'coach' ? {
+    title: t('coach_title'),
+    icon: '🧠',
+    gradient: 'linear-gradient(135deg, #4f46e5, #3b82f6)',
+    border: 'rgba(59, 130, 246, 0.3)',
+    shadow: '0 4px 30px rgba(59, 130, 246, 0.2)',
+    bubble: { bg: '#eef2ff', text: '#1e1b4b' },
+  } : {
+    title: t('creativity_title'),
+    icon: '💡',
+    gradient: 'linear-gradient(135deg, #f59e0b, #ea580c)',
+    border: 'rgba(245, 158, 11, 0.3)',
+    shadow: '0 4px 30px rgba(245, 158, 11, 0.2)',
+    bubble: { bg: '#fffbeb', text: '#78350f' },
+  }
 
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
@@ -82,7 +79,7 @@ export default function AgentResponseDrawer({
     } catch {
       setMessages(prev => [...prev, {
         role: 'assistant',
-        content: '_Une erreur est survenue. Réessayez._',
+        content: t('error'),
       }])
     } finally {
       setSending(false)

@@ -4,6 +4,7 @@ import React from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { useTranslations } from 'next-intl'
 
 interface Props {
   isOpen: boolean
@@ -13,8 +14,8 @@ interface Props {
 }
 
 export default function FacilitatorModal({ isOpen, onClose, content, isLoading }: Props) {
-  // Auto-close if needed, or close on click
-  
+  const t = useTranslations('facilitator')
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -42,8 +43,12 @@ export default function FacilitatorModal({ isOpen, onClose, content, isLoading }
                 👋
               </div>
               <div>
-                <h3 className="font-bold text-emerald-600 dark:text-emerald-400">Le Facilitateur</h3>
-                <p className="text-xs text-[var(--text-muted)]">Nouvelle Phase</p>
+                <h3 className="font-bold text-emerald-600 dark:text-emerald-400">
+                  {t('title')}
+                </h3>
+                <p className="text-xs text-[var(--text-muted)]">
+                  {t('subtitle')}
+                </p>
               </div>
             </div>
 
@@ -52,7 +57,9 @@ export default function FacilitatorModal({ isOpen, onClose, content, isLoading }
               {isLoading ? (
                 <div className="flex items-center gap-3 text-emerald-500">
                   <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                  <span className="text-sm font-medium">Préparation de l&apos;étape...</span>
+                  <span className="text-sm font-medium">
+                    {t('preparing_step')}
+                  </span>
                 </div>
               ) : (
                 <div className="prose prose-sm max-w-none text-base">
@@ -70,7 +77,7 @@ export default function FacilitatorModal({ isOpen, onClose, content, isLoading }
                 className="px-5 py-2.5 rounded-xl font-bold text-white transition-all shadow-lg hover:scale-105 active:scale-95"
                 style={{ background: 'linear-gradient(135deg, #10b981, #059669)' }}
               >
-                C&apos;est parti !
+                {t('confirm_btn')}
               </button>
             </div>
           </motion.div>

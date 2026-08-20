@@ -2,6 +2,7 @@
 
 import React from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { useTranslations } from 'next-intl'
 
 interface Props {
   isOpen: boolean
@@ -25,6 +26,7 @@ const STRATEGIES = [
 ]
 
 export default function CoachMenu({ isOpen, onClose, onSelectStrategy }: Props) {
+  const t = useTranslations('chat')
   return (
     <AnimatePresence>
       {isOpen && (
@@ -46,10 +48,10 @@ export default function CoachMenu({ isOpen, onClose, onSelectStrategy }: Props) 
             <div className="p-6 border-b border-[var(--border-subtle)] flex items-center justify-between" style={{ background: 'linear-gradient(135deg, #4f46e510, #3b82f610)' }}>
               <div>
                 <h3 className="text-xl font-bold text-blue-600 flex items-center gap-2">
-                  <span className="text-2xl">🧠</span> Coach Cognitif
+                  <span className="text-2xl">🧠</span> {t('coach_title')}
                 </h3>
                 <p className="text-sm text-[var(--text-muted)] mt-1">
-                  Vous êtes bloqué ? Choisissez une stratégie C2PCT pour obtenir des conseils ciblés.
+                  {t('coach_description')}
                 </p>
               </div>
               <button 
@@ -65,14 +67,14 @@ export default function CoachMenu({ isOpen, onClose, onSelectStrategy }: Props) 
                 <button
                   key={strategy.id}
                   onClick={() => {
-                    onSelectStrategy(strategy.name)
+                    onSelectStrategy(t(`strategies.${strategy.id}`))
                     onClose()
                   }}
                   className="flex flex-col items-center justify-center text-center gap-2 p-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:bg-blue-500/10 hover:border-blue-500/50 transition-all group"
                 >
                   <span className="text-3xl group-hover:scale-110 transition-transform">{strategy.icon}</span>
                   <span className="text-xs font-semibold text-[var(--text-primary)] leading-tight">
-                    {strategy.name}
+                    {t(`strategies.${strategy.id}`)}
                   </span>
                 </button>
               ))}
