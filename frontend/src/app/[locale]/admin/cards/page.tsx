@@ -3,11 +3,12 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuthStore } from '@/store/useAuthStore'
-import { useLocale } from 'next-intl'
+import { useTranslations, useLocale } from 'next-intl'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 
 export default function AdminCardsPage() {
+  const t = useTranslations('admin')
   const locale = useLocale()
   const router = useRouter()
   const { user, token, isAuthenticated } = useAuthStore()
@@ -72,7 +73,7 @@ export default function AdminCardsPage() {
         setFormOrder(0)
         loadCards()
       } else {
-        alert('Erreur lors de la sauvegarde')
+        alert(t('cards.error_save'))
       }
     } catch (e) {
       console.error(e)
@@ -80,7 +81,7 @@ export default function AdminCardsPage() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm('Voulez-vous vraiment supprimer cette carte ?')) return
+    if (!confirm(t('cards.confirm_delete'))) return
     try {
       const res = await fetch(`${API_URL}/api/cards/${id}`, {
         method: 'DELETE',
@@ -89,7 +90,7 @@ export default function AdminCardsPage() {
       if (res.ok) {
         loadCards()
       } else {
-        alert('Erreur lors de la suppression')
+        alert(t('cards.error_delete'))
       }
     } catch (e) {
       console.error(e)
@@ -111,38 +112,38 @@ export default function AdminCardsPage() {
     setFormFos('generalized')
   }
 
-  if (loading && !cardsGrouped) return <div className="p-8">Chargement...</div>
+  if (loading && !cardsGrouped) return <div className="p-8">{t('loading')}</div>
 
   const allCards = cardsGrouped ? Object.values(cardsGrouped).flat() : []
 
   return (
     <div className="p-8 max-w-6xl mx-auto">
-      <h1 className="text-2xl font-bold mb-6 text-[var(--text-primary)]">Gestion des Cartes</h1>
+      <h1 className="text-2xl font-bold mb-6 text-[var(--text-primary)]">{t('cards.title')}</h1>
       
       <div className="mb-8 p-6 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
         <h2 className="text-lg font-semibold mb-4 text-[var(--text-primary)]">
-          {editingCardId ? 'Modifier la carte' : 'Ajouter une carte'}
+          {editingCardId ? t('cards.edit_card') : t('cards.add_card')}
         </h2>
         <form onSubmit={handleSave} className="flex flex-col gap-4">
           <div className="flex gap-4">
             <div className="flex-1">
-              <label className="block text-xs font-bold text-[var(--text-muted)] mb-1 uppercase">Phase</label>
+              <label className="block text-xs font-bold text-[var(--text-muted)] mb-1 uppercase">{t('cards.phase')}</label>
               <select 
                 value={formPhase} 
                 onChange={e => setFormPhase(e.target.value)}
                 className="w-full p-2 rounded-lg bg-[var(--bg-base)] text-[var(--text-primary)] border border-[var(--border-subtle)]"
               >
-                <option value="understand">Comprendre</option>
-                <option value="decompose">Décomposer</option>
-                <option value="structure">Structurer</option>
-                <option value="transfer_generalize">Transférer</option>
-                <option value="communicate">Communiquer</option>
-                <option value="evaluate_improve">Évaluer</option>
-                <option value="metacognition">Métacognition</option>
+                <option value="understand">{t('cards.phases.understand')}</option>
+                <option value="decompose">{t('cards.phases.decompose')}</option>
+                <option value="structure">{t('cards.phases.structure')}</option>
+                <option value="transfer_generalize">{t('cards.phases.transfer')}</option>
+                <option value="communicate">{t('cards.phases.communicate')}</option>
+                <option value="evaluate_improve">{t('cards.phases.evaluate')}</option>
+                <option value="metacognition">{t('cards.phases.metacognition')}</option>
               </select>
             </div>
             <div className="w-24">
-              <label className="block text-xs font-bold text-[var(--text-muted)] mb-1 uppercase">Ordre</label>
+              <label className="block text-xs font-bold text-[var(--text-muted)] mb-1 uppercase">{t('cards.order')}</label>
               <input 
                 type="number" 
                 value={formOrder} 
@@ -151,40 +152,40 @@ export default function AdminCardsPage() {
               />
             </div>
             <div className="flex-1">
-              <label className="block text-xs font-bold text-[var(--text-muted)] mb-1 uppercase">FOS Type</label>
+              <label className="block text-xs font-bold text-[var(--text-muted)] mb-1 uppercase">{t('cards.fos_type')}</label>
               <select 
                 value={formFos} 
                 onChange={e => setFormFos(e.target.value)}
                 className="w-full p-2 rounded-lg bg-[var(--bg-base)] text-[var(--text-primary)] border border-[var(--border-subtle)]"
               >
-                <option value="generalized">Generalized</option>
-                <option value="student">Student</option>
-                <option value="teacher">Teacher</option>
-                <option value="researcher">Researcher</option>
-                <option value="instructional_designer">Instructional Designer</option>
-                <option value="organization">Organization</option>
-                <option value="decision_maker">Decision Maker</option>
+                <option value="generalized">{t('cards.fos_options.generalized')}</option>
+                <option value="student">{t('cards.fos_options.student')}</option>
+                <option value="teacher">{t('cards.fos_options.teacher')}</option>
+                <option value="researcher">{t('cards.fos_options.researcher')}</option>
+                <option value="instructional_designer">{t('cards.fos_options.instructional_designer')}</option>
+                <option value="organization">{t('cards.fos_options.organization')}</option>
+                <option value="decision_maker">{t('cards.fos_options.decision_maker')}</option>
               </select>
             </div>
           </div>
           <div>
-            <label className="block text-xs font-bold text-[var(--text-muted)] mb-1 uppercase">Texte de la question</label>
+            <label className="block text-xs font-bold text-[var(--text-muted)] mb-1 uppercase">{t('cards.question_text')}</label>
             <input 
               type="text" 
               required
               value={formText} 
               onChange={e => setFormText(e.target.value)}
               className="w-full p-2 rounded-lg bg-[var(--bg-base)] text-[var(--text-primary)] border border-[var(--border-subtle)]"
-              placeholder="Ex: Quel est le problème exact ?"
+              placeholder={t('cards.question_placeholder')}
             />
           </div>
           <div className="flex gap-2 mt-2">
             <button type="submit" className="px-4 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700">
-              {editingCardId ? 'Mettre à jour' : 'Ajouter'}
+              {editingCardId ? t('cards.update') : t('cards.add')}
             </button>
             {editingCardId && (
               <button type="button" onClick={cancelEdit} className="px-4 py-2 bg-gray-600 text-white font-bold rounded-lg hover:bg-gray-700">
-                Annuler
+                {t('cards.cancel')}
               </button>
             )}
           </div>
@@ -195,11 +196,11 @@ export default function AdminCardsPage() {
         <table className="w-full text-left text-sm text-[var(--text-primary)]">
           <thead className="bg-[var(--bg-elevated)] border-b border-[var(--border-subtle)] uppercase text-xs text-[var(--text-muted)]">
             <tr>
-              <th className="px-4 py-3">Phase</th>
-              <th className="px-4 py-3">Ordre</th>
-              <th className="px-4 py-3">FOS</th>
-              <th className="px-4 py-3">Question</th>
-              <th className="px-4 py-3 text-right">Actions</th>
+              <th className="px-4 py-3">{t('cards.phase')}</th>
+              <th className="px-4 py-3">{t('cards.order')}</th>
+              <th className="px-4 py-3">{t('cards.fos_type')}</th>
+              <th className="px-4 py-3">{t('cards.question_text')}</th>
+              <th className="px-4 py-3 text-right">{t('cards.actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -207,17 +208,17 @@ export default function AdminCardsPage() {
               <tr key={c.id} className="border-b border-[var(--border-subtle)] last:border-0 hover:bg-[var(--bg-elevated)]">
                 <td className="px-4 py-3">{c.phase}</td>
                 <td className="px-4 py-3">{c.order_in_phase}</td>
-                <td className="px-4 py-3">{c.fos_type || 'general'}</td>
+                <td className="px-4 py-3">{c.fos_type || t('cards.fos_options.generalized')}</td>
                 <td className="px-4 py-3">{c.question_text}</td>
                 <td className="px-4 py-3 text-right space-x-2">
-                  <button onClick={() => startEdit(c)} className="text-blue-500 font-semibold hover:underline">Modifier</button>
-                  <button onClick={() => handleDelete(c.id)} className="text-red-500 font-semibold hover:underline">Supprimer</button>
+                  <button onClick={() => startEdit(c)} className="text-blue-500 font-semibold hover:underline">{t('cards.modify')}</button>
+                  <button onClick={() => handleDelete(c.id)} className="text-red-500 font-semibold hover:underline">{t('cards.delete')}</button>
                 </td>
               </tr>
             ))}
             {allCards.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-4 py-6 text-center text-[var(--text-muted)]">Aucune carte trouvée.</td>
+                <td colSpan={4} className="px-4 py-6 text-center text-[var(--text-muted)]">{t('cards.no_cards')}</td>
               </tr>
             )}
           </tbody>

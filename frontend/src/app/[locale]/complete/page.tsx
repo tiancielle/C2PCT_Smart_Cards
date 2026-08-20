@@ -21,6 +21,7 @@ const item: Variants = {
 
 export default function CompletePage() {
   const t = useTranslations('complete')
+  const tNav = useTranslations('nav')
   const locale = useLocale()
   const router = useRouter()
   const { userInteractions, sessionId, phaseEvaluations, isCompleted, reset, cards, setCards } = useSessionStore()
@@ -36,7 +37,6 @@ export default function CompletePage() {
   }, [])
 
   // If cards were cleared (e.g. after page refresh), re-fetch so findCard() works
-  // for legacy interactions that don't have question_text inline in JSONB.
   useEffect(() => {
     if (!cards) {
       fetchCards().then(setCards).catch(() => {})
@@ -62,31 +62,29 @@ export default function CompletePage() {
   const totalTime = userInteractions.reduce((acc, i) => acc + i.time_spent_seconds, 0)
   const avgTime = totalCards > 0 ? Math.round(totalTime / totalCards) : 0
 
-async function handleSubmitEvals() {
-  setSubmitting(true)
-  setError(null)
-  try {
-    // Send to API if sessionId exists (backend session); otherwise skip API call for dynamic local cards
-    if (sessionId) {
-      await completeSession(sessionId, userInteractions, phaseEvaluations, {
-        post_confidence: postConf !== null && postConf !== undefined ? Number(postConf) : 5,
-        post_satisfaction: postSat !== null && postSat !== undefined ? Number(postSat) : 5,
-        post_cognitive_load: postLoad !== null && postLoad !== undefined ? Number(postLoad) : 5,
-      })
+  async function handleSubmitEvals() {
+    setSubmitting(true)
+    setError(null)
+    try {
+      if (sessionId) {
+        await completeSession(sessionId, userInteractions, phaseEvaluations, {
+          post_confidence: postConf !== null && postConf !== undefined ? Number(postConf) : 5,
+          post_satisfaction: postSat !== null && postSat !== undefined ? Number(postSat) : 5,
+          post_cognitive_load: postLoad !== null && postLoad !== undefined ? Number(postLoad) : 5,
+        })
+      }
+      setHasSubmittedEvals(true)
+    } catch (e: any) {
+      if (e.message?.includes('409') || e.message?.includes('already been completed')) {
+        router.push(`/${locale}/complete/results`)
+      } else {
+        console.error('Error completing session in handleSubmitEvals:', e)
+        setError(t('save_error', { fallback: 'Erreur lors de la sauvegarde. Veuillez réessayer.' }))
+      }
+    } finally {
+      setSubmitting(false)
     }
-    setHasSubmittedEvals(true)
-  } catch (e: any) {
-    if (e.message.includes('409') || e.message.includes('already been completed')) {
-      // Redirect to results if already completed
-      router.push(`/${locale}/complete/results`)
-    } else {
-      console.error('Error completing session in handleSubmitEvals:', e)
-      setError('Erreur lors de la sauvegarde. Veuillez réessayer.')
-    }
-  } finally {
-    setSubmitting(false)
   }
-}
 
   function handleStartOver() {
     reset()
@@ -97,10 +95,14 @@ async function handleSubmitEvals() {
     }
   }
 
-  // Helper to look up a card from the store (grouped by phase)
+  // Helper to look up a card from store along with its translation dictionary
   function findCard(cardId: string, phase: string) {
     if (!cards) return null
-    const phaseCards = (cards[phase as CardPhase] ?? []) as { id: string; question_text: string }[]
+    const phaseCards = (cards[phase as CardPhase] ?? []) as {
+      id: string
+      question_text: string
+      translations?: Record<string, string>
+    }[]
     return phaseCards.find((c) => c.id === cardId) ?? null
   }
 
@@ -116,26 +118,42 @@ async function handleSubmitEvals() {
           animate={{ opacity: 1, y: 0 }}
         >
           <div className="text-4xl text-center mb-4">🏁</div>
-          <h2 className="text-2xl font-bold mb-6 text-center">Évaluation Finale</h2>
+          <h2 className="text-2xl font-bold mb-6 text-center">
+            {t('final_eval_title', { fallback: 'Évaluation Finale' })}
+          </h2>
           
           <div className="flex flex-col gap-8 mb-8">
             {/* Confidence */}
             <div>
-              <p className="text-sm font-semibold mb-2">Confiance Finale (0-10)</p>
+              <p className="text-sm font-semibold mb-2">
+                {t('final_confidence_label', { fallback: 'Confiance Finale (0-10)' })}
+              </p>
               <input type="range" min="0" max="10" step="1" value={postConf} onChange={e => setPostConf(Number(e.target.value))} className="w-full accent-purple-500" />
-              <div className="flex justify-between text-xs mt-1 text-neutral-500"><span>0</span><span>{postConf}</span><span>10</span></div>
+              <div className="flex justify-between text-xs mt-1 text-neutral-500">
+                <span>0</span><span>{postConf}</span><span>10</span>
+              </div>
             </div>
             {/* Satisfaction */}
             <div>
-              <p className="text-sm font-semibold mb-2">Satisfaction globale (0-10)</p>
+              <p className="text-sm font-semibold mb-2">
+                {t('global_satisfaction_label', { fallback: 'Satisfaction globale (0-10)' })}
+              </p>
               <input type="range" min="0" max="10" step="1" value={postSat} onChange={e => setPostSat(Number(e.target.value))} className="w-full accent-green-500" />
-              <div className="flex justify-between text-xs mt-1 text-neutral-500"><span>0</span><span>{postSat}</span><span>10</span></div>
+              <div className="flex justify-between text-xs mt-1 text-neutral-500">
+                <span>0</span><span>{postSat}</span><span>10</span>
+              </div>
             </div>
             {/* Cognitive Load */}
             <div>
-              <p className="text-sm font-semibold mb-2">Charge Cognitive (0-10)</p>
+              <p className="text-sm font-semibold mb-2">
+                {t('cognitive_load_label', { fallback: 'Charge Cognitive (0-10)' })}
+              </p>
               <input type="range" min="0" max="10" step="1" value={postLoad} onChange={e => setPostLoad(Number(e.target.value))} className="w-full accent-orange-500" />
-              <div className="flex justify-between text-xs mt-1 text-neutral-500"><span>0 (Faible)</span><span>{postLoad}</span><span>10 (Élevée)</span></div>
+              <div className="flex justify-between text-xs mt-1 text-neutral-500">
+                <span>0 ({t('low', { fallback: 'Faible' })})</span>
+                <span>{postLoad}</span>
+                <span>10 ({t('high', { fallback: 'Élevée' })})</span>
+              </div>
             </div>
           </div>
 
@@ -147,7 +165,7 @@ async function handleSubmitEvals() {
             className="w-full py-3 rounded-xl font-bold text-white transition-all disabled:opacity-50"
             style={{ background: 'var(--primary)', boxShadow: '0 4px 14px rgba(124,58,237,0.3)' }}
           >
-            {submitting ? 'Enregistrement...' : 'Valider et voir les résultats'}
+            {submitting ? t('saving', { fallback: 'Enregistrement...' }) : t('validate_and_see_results', { fallback: 'Valider et voir les résultats' })}
           </button>
         </motion.div>
       </div>
@@ -156,7 +174,6 @@ async function handleSubmitEvals() {
 
   return (
     <main className="min-h-screen flex flex-col items-center justify-center px-6 py-16" style={{ background: 'var(--bg-base)' }}>
-      {/* Background */}
       <div
         aria-hidden
         className="pointer-events-none fixed inset-0 -z-10"
@@ -172,7 +189,6 @@ async function handleSubmitEvals() {
         animate="show"
         className="w-full max-w-lg text-center"
       >
-        {/* Celebration icon */}
         <motion.div
           variants={item}
           className="text-7xl mb-6"
@@ -208,7 +224,6 @@ async function handleSubmitEvals() {
           {t('subtitle')}
         </motion.p>
 
-        {/* Stats grid */}
         {totalCards > 0 && (
           <motion.div variants={item} className="grid grid-cols-2 gap-4 mb-10">
             {[
@@ -240,7 +255,6 @@ async function handleSubmitEvals() {
           </motion.div>
         )}
 
-        {/* Q&A Review List */}
         {totalCards > 0 && (
           <motion.div variants={item} className="mb-10 text-left">
             <h2 className="text-2xl font-bold mb-4" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
@@ -249,13 +263,14 @@ async function handleSubmitEvals() {
             <div className="flex flex-col gap-4">
               {userInteractions.map((interaction, idx) => {
                 const card = findCard(interaction.card_id, interaction.phase)
-                // question_text is stored directly on the interaction (CardInteraction schema).
-                // Fall back to the card store lookup for legacy data, then a graceful placeholder.
+
+                // Resolution priority: 1) Active locale translation -> 2) Stored interaction question -> 3) Base question -> 4) Fallback label
                 const questionText =
+                  card?.translations?.[locale] ||
                   interaction.question_text ||
                   card?.question_text ||
                   `[${interaction.phase} – carte ${interaction.card_id.slice(0, 8)}]`
-                
+
                 return (
                   <div 
                     key={`${interaction.card_id}-${idx}`}
@@ -272,7 +287,7 @@ async function handleSubmitEvals() {
                       <div 
                         className="flex-shrink-0 text-lg px-2 py-1 rounded-lg"
                         style={{ background: 'var(--bg-base)', border: '1px solid var(--border-subtle)' }}
-                        title={interaction.rating === 'like' ? 'Marked Useful' : 'Marked Not Useful'}
+                        title={interaction.rating === 'like' ? t('marked_useful', { fallback: 'Utile' }) : t('marked_not_useful', { fallback: 'Pas utile' })}
                       >
                         {interaction.rating === 'like' ? '👍' : '👎'}
                       </div>
@@ -289,7 +304,6 @@ async function handleSubmitEvals() {
           </motion.div>
         )}
 
-        {/* CTA */}
         <motion.button
           id="start-over-btn"
           variants={item}
@@ -303,7 +317,7 @@ async function handleSubmitEvals() {
             fontFamily: 'var(--font-display)',
           }}
         >
-          {isAuthenticated ? '← Dashboard' : t('start_over')}
+          {isAuthenticated ? `← ${tNav('dashboard', { fallback: 'Tableau de bord' })}` : t('start_over')}
         </motion.button>
 
         <motion.p
@@ -311,7 +325,7 @@ async function handleSubmitEvals() {
           className="mt-6 text-xs"
           style={{ color: 'var(--text-muted)' }}
         >
-          Session ID: <code className="font-mono">{sessionId ?? '—'}</code>
+          {t('session_id', { fallback: 'ID de session' })}: <code className="font-mono">{sessionId ?? '—'}</code>
         </motion.p>
       </motion.div>
     </main>

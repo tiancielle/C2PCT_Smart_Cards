@@ -10,23 +10,12 @@ import { useSessionStore } from '@/store/useSessionStore'
 import { createSession, fetchWorkshops, fetchPendingInvitations, acceptInvitation, createWorkshop } from '@/lib/api'
 import { Sparkles, ThumbsUp, Brain, Users, FolderOpen } from 'lucide-react'
 
-const PHASE_ORDER = [
-  'understand',
-  'decompose',
-  'structure',
-  'transfer_generalize',
-  'communicate',
-  'evaluate_improve',
-  'metacognition',
-]
-
 export default function DashboardPage() {
   const t = useTranslations('dashboard')
-  const tCards = useTranslations('cards')
   const locale = useLocale()
   const router = useRouter()
   const { user, token, isAuthenticated, logout } = useAuthStore()
-  const { userInteractions, sessionId, reset, setSession } = useSessionStore()
+  const { userInteractions, reset, setSession } = useSessionStore()
 
   const [workshops, setWorkshops] = useState<any[]>([])
   const [invitations, setInvitations] = useState<any[]>([])
@@ -38,7 +27,6 @@ export default function DashboardPage() {
     setIsHydrated(true)
   }, [])
 
-  // Redirect to login if not authenticated
   useEffect(() => {
     if (isHydrated && (!isAuthenticated || !user)) {
       router.replace(`/${locale}/login`)
@@ -57,7 +45,6 @@ export default function DashboardPage() {
       const ws = await fetchWorkshops(token)
       setWorkshops(ws)
     } catch (err: any) {
-      // 401 means token is expired or belongs to a different tab's user
       if (err?.status === 401 || String(err).includes('401')) {
         logout()
         router.replace(`/${locale}/login`)
@@ -98,7 +85,6 @@ export default function DashboardPage() {
 
   if (!isHydrated || !isAuthenticated || !user) return null
 
-  // Group past interactions into pseudo-sessions for display
   const completedCount = userInteractions.length
   const likedCount = userInteractions.filter((i) => i.rating === 'like').length
 
@@ -121,10 +107,8 @@ export default function DashboardPage() {
 
   const stats = [
     { label: t('cards_reviewed'), value: completedCount, icon: <Sparkles size={24} /> },
-    { label: 'Liked', value: likedCount, icon: <ThumbsUp size={24} /> },
+    { label: t('liked'), value: likedCount, icon: <ThumbsUp size={24} /> },
   ]
-
-
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--bg-base)' }}>
@@ -179,7 +163,7 @@ export default function DashboardPage() {
               className="text-sm px-4 py-2 rounded-xl transition-all shadow-md font-semibold text-white"
               style={{ background: 'linear-gradient(135deg, #10b981, #059669)' }}
             >
-              Admin Dashboard
+              {t('admin_dashboard')}
             </button>
           )}
 
@@ -303,7 +287,7 @@ export default function DashboardPage() {
                     {t('mode_group_title')}
                   </h3>
                   <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                    Collaborate with your team
+                    {t('group_subtitle')}
                   </p>
                 </div>
                 <div className="flex gap-2">
@@ -312,14 +296,14 @@ export default function DashboardPage() {
                     className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-all"
                     style={{ background: 'linear-gradient(135deg, #6b7280, #4b5563)' }}
                   >
-                    Gérer
+                    {t('manage')}
                   </button>
                   <button
                     onClick={() => setIsCreating(!isCreating)}
                     className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-all"
                     style={{ background: 'linear-gradient(135deg, #0891b2, #0e7490)' }}
                   >
-                    {isCreating ? 'Cancel' : '+ New Workshop'}
+                    {isCreating ? t('cancel') : t('new_workshop')}
                   </button>
                 </div>
               </div>
@@ -330,13 +314,13 @@ export default function DashboardPage() {
                     type="text"
                     value={newWorkshopName}
                     onChange={(e) => setNewWorkshopName(e.target.value)}
-                    placeholder="Workshop Name..."
+                    placeholder={t('workshop_name_placeholder')}
                     className="flex-1 px-3 py-2 text-sm rounded-lg outline-none"
                     style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)' }}
                     autoFocus
                   />
                   <button type="submit" className="px-3 py-2 text-sm rounded-lg text-white font-semibold" style={{ background: '#0891b2' }}>
-                    Create
+                    {t('create')}
                   </button>
                 </form>
               )}
@@ -344,15 +328,15 @@ export default function DashboardPage() {
               {/* Pending Invitations */}
               {invitations.length > 0 && (
                 <div className="mb-6 space-y-2">
-                  <h4 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Pending Invitations</h4>
+                  <h4 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>{t('pending_invitations')}</h4>
                   {invitations.map(inv => (
                     <div key={inv.id} className="flex items-center justify-between p-3 rounded-xl text-sm" style={{ background: 'var(--bg-elevated)', border: '1px dashed var(--border-subtle)' }}>
                       <div>
                         <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>{inv.workshop_name}</div>
-                        <div className="text-xs" style={{ color: 'var(--text-muted)' }}>from {inv.admin_email}</div>
+                        <div className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('from_admin', { email: inv.admin_email })}</div>
                       </div>
                       <button onClick={() => handleAcceptInvite(inv.id)} className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: '#10b981' }}>
-                        Accept
+                        {t('accept')}
                       </button>
                     </div>
                   ))}
@@ -361,11 +345,13 @@ export default function DashboardPage() {
 
               {/* My Workshops */}
               <div className="flex-1 flex flex-col min-h-[150px]">
-                <h4 className="text-xs font-bold uppercase tracking-wider mb-3" style={{ color: 'var(--text-muted)' }}>My Workshops</h4>
+                <h4 className="text-xs font-bold uppercase tracking-wider mb-3" style={{ color: 'var(--text-muted)' }}>{t('my_workshops')}</h4>
                 {workshops.length === 0 ? (
                   <div className="flex-1 flex flex-col items-center justify-center text-center p-6 border-2 border-dashed rounded-2xl" style={{ borderColor: 'var(--border-subtle)' }}>
                     <div className="mb-2 opacity-50"><FolderOpen size={28} /></div>
-                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>No workshops yet.<br/>Create one or wait for an invite.</p>
+                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {t('no_workshops_title')}<br/>{t('no_workshops_sub')}
+                    </p>
                   </div>
                 ) : (
                   <div className="space-y-3 overflow-y-auto pr-1" style={{ maxHeight: '200px' }}>
@@ -378,7 +364,7 @@ export default function DashboardPage() {
                       >
                         <div className="font-semibold text-sm mb-1" style={{ color: 'var(--text-primary)' }}>{ws.nom}</div>
                         <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                          {ws.participants.length} members • {user.id === ws.admin_id ? 'Admin' : 'Participant'}
+                          {t('members_count', { count: ws.participants.length })} • {user.id === ws.admin_id ? t('role_admin') : t('role_participant')}
                         </div>
                       </div>
                     ))}

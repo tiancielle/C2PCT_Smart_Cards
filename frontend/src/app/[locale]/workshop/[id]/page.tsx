@@ -2,7 +2,7 @@
 
 import { useEffect, useState, use } from 'react'
 import { useRouter } from 'next/navigation'
-import { useLocale } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import { motion } from 'framer-motion'
 import { useAuthStore } from '@/store/useAuthStore'
 import { fetchWorkshopDetails, inviteToWorkshop, startWorkshopSession, fetchActiveWorkshopSessions } from '@/lib/api'
@@ -10,6 +10,7 @@ import { fetchWorkshopDetails, inviteToWorkshop, startWorkshopSession, fetchActi
 export default function WorkshopHubPage({ params }: { params: Promise<{ locale: string; id: string }> }) {
   const { id: workshopId } = use(params)
   const locale = useLocale()
+  const t = useTranslations('workshop')
   const router = useRouter()
   const { user, token, isAuthenticated } = useAuthStore()
   
@@ -21,7 +22,6 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
   const [isHydrated, setIsHydrated] = useState(false)
 
   useEffect(() => {
-    // eslint-disable-next-line
     setIsHydrated(true)
   }, [])
 
@@ -69,12 +69,12 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
       const { session_id } = await startWorkshopSession(token, workshopId)
       router.push(`/${locale}/group?sessionId=${session_id}&workshopId=${workshopId}`)
     } catch {
-      alert("Failed to start session")
+      alert(t('failed_start_session'))
     }
   }
 
-  if (!isHydrated || loading) return <div className="min-h-screen flex items-center justify-center">Loading...</div>
-  if (error || !workshop) return <div className="min-h-screen flex items-center justify-center text-red-500">{error || "Workshop not found"}</div>
+  if (!isHydrated || loading) return <div className="min-h-screen flex items-center justify-center">{t('loading')}</div>
+  if (error || !workshop) return <div className="min-h-screen flex items-center justify-center text-red-500">{error || t('not_found')}</div>
 
   const isAdmin = user?.id === workshop.admin_id
 
@@ -85,14 +85,15 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
         className="text-sm flex items-center gap-1.5 mb-8 transition-opacity hover:opacity-70"
         style={{ color: 'var(--text-muted)' }}
       >
-        ← Back to Dashboard
+        ← {t('back_to_dashboard')}
       </button>
 
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mb-10">
-        <h1 className="text-4xl font-extrabold mb-2" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}> {String(workshop.nom)}
+        <h1 className="text-4xl font-extrabold mb-2" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
+          {String(workshop.nom)}
         </h1>
         <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-          Created on {new Date(workshop.created_at as string).toLocaleDateString()}
+          {t('created_on', { date: new Date(workshop.created_at as string).toLocaleDateString(locale) })}
         </p>
       </motion.div>
 
@@ -101,28 +102,32 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
         {/* Left Column: Sessions */}
         <div className="md:col-span-2 space-y-6">
           <div className="p-6 rounded-3xl" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
-            <h2 className="text-xl font-bold mb-4" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>Live Collaborative Sessions</h2>
+            <h2 className="text-xl font-bold mb-4" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
+              {t('live_sessions_title')}
+            </h2>
             
             {activeSessions.length > 0 ? (
               <div className="space-y-3 mb-6">
                 {activeSessions.map(s => (
                   <div key={String(s.id)} className="flex items-center justify-between p-4 rounded-xl" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
                     <div>
-                      <div className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>Active Session</div>
-                      <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Started {new Date(s.created_at as string).toLocaleTimeString()}</div>
+                      <div className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>{t('active_session')}</div>
+                      <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                        {t('started_at', { time: new Date(s.created_at as string).toLocaleTimeString(locale) })}
+                      </div>
                     </div>
                     <button 
                       onClick={() => router.push(`/${locale}/group?sessionId=${s.id}&workshopId=${workshopId}`)}
                       className="px-4 py-2 rounded-xl text-sm font-semibold text-white"
                       style={{ background: 'linear-gradient(135deg, #10b981, #059669)' }}
                     >
-                      Join Live
+                      {t('join_live')}
                     </button>
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="text-sm mb-6" style={{ color: 'var(--text-muted)' }}>No active sessions right now.</p>
+              <p className="text-sm mb-6" style={{ color: 'var(--text-muted)' }}>{t('no_active_sessions')}</p>
             )}
 
             <button
@@ -130,7 +135,7 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
               className="w-full py-4 rounded-2xl font-semibold text-white transition-all hover:opacity-90"
               style={{ background: 'linear-gradient(135deg, #0891b2, #0e7490)' }}
             >
-              Start New Session →
+              {t('start_new_session')} →
             </button>
           </div>
         </div>
@@ -138,7 +143,9 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
         {/* Right Column: Team Members */}
         <div className="space-y-6">
           <div className="p-6 rounded-3xl" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
-            <h2 className="text-xl font-bold mb-4" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>Team Members</h2>
+            <h2 className="text-xl font-bold mb-4" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
+              {t('team_members')}
+            </h2>
             
             <div className="space-y-3 mb-6">
               {(workshop.participants as Array<{ user_id: string; email: string; role: string }>).map((p: { user_id: string; email: string; role: string }) => (
@@ -153,27 +160,31 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
 
             {isAdmin && (
               <form onSubmit={handleInvite} className="mt-6 pt-6 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-                <h3 className="text-xs font-bold uppercase tracking-wider mb-3" style={{ color: 'var(--text-muted)' }}>Invite New Member</h3>
+                <h3 className="text-xs font-bold uppercase tracking-wider mb-3" style={{ color: 'var(--text-muted)' }}>
+                  {t('invite_new_member')}
+                </h3>
                 <div className="flex flex-col gap-3">
                   <input 
                     type="email" 
                     value={inviteEmail} 
                     onChange={e => setInviteEmail(e.target.value)} 
-                    placeholder="Email address..." 
+                    placeholder={t('email_placeholder')} 
                     className="w-full px-4 py-2.5 text-sm rounded-xl outline-none"
                     style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)' }}
                     required
                   />
                   <button type="submit" className="w-full py-2.5 text-sm rounded-xl text-white font-semibold transition-all hover:opacity-90" style={{ background: '#7c3aed' }}>
-                    Send Invitation
+                    {t('send_invitation')}
                   </button>
                 </div>
               </form>
             )}
 
-            {isAdmin && String(workshop.invitations).length > 0 && (
+            {isAdmin && Array.isArray(workshop.invitations) && workshop.invitations.length > 0 && (
               <div className="mt-6">
-                <h3 className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>Pending Invites</h3>
+                <h3 className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>
+                  {t('pending_invites')}
+                </h3>
                 {(workshop.invitations as Array<{ id: string; email: string; status: string }>).map((inv: { id: string; email: string; status: string }) => (
                   <div key={String(inv.id)} className="text-xs py-1" style={{ color: 'var(--text-secondary)' }}>
                     {inv.email} <span className="opacity-50">({inv.status})</span>

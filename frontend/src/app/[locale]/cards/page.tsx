@@ -148,13 +148,17 @@ export default function CardsPage() {
         setFacilitatorContent(res.message)
       } catch (err) {
         console.error(err)
-        setFacilitatorContent("Bienvenue dans cette nouvelle phase. Prenez le temps d'analyser la situation.")
+        setFacilitatorContent(
+          t('facilitator_welcome', {
+            fallback: "Bienvenue dans cette nouvelle phase. Prenez le temps d'analyser la situation.",
+          })
+        )
       } finally {
         setAgentLoading(false)
       }
     }
     triggerFacilitator()
-  }, [currentPhase, isHydrated, sessionId, showPreEval, showPhaseEval])
+  }, [currentPhase, isHydrated, sessionId, showPreEval, showPhaseEval, t])
 
   useEffect(() => {
     if (!cards) {
@@ -164,13 +168,17 @@ export default function CardsPage() {
           setLoadingCards(false)
         })
         .catch(() => {
-          setError('Failed to load cards. Is the backend running?')
+          setError(
+            t('fetch_cards_error', {
+              fallback: 'Failed to load cards. Is the backend running?',
+            })
+          )
           setLoadingCards(false)
         })
     } else {
       setLoadingCards(false)
     }
-  }, [cards, setCards, user?.discipline])
+  }, [cards, setCards, user?.discipline, t])
 
   const currentCard = getCurrentCard()
   const currentPhaseIndex = getCurrentPhaseIndex()
@@ -274,7 +282,11 @@ export default function CardsPage() {
       setIsResponseDrawerOpen(true)
     } catch (err) {
       console.error(err)
-      setInitialAgentMessage("Désolé, je n'ai pas pu démarrer la session de coaching pour le moment.")
+      setInitialAgentMessage(
+        t('coach_error', {
+          fallback: "Désolé, je n'ai pas pu démarrer la session de coaching pour le moment.",
+        })
+      )
       setConversationId('error')
       setIsResponseDrawerOpen(true)
     } finally {
@@ -299,7 +311,11 @@ export default function CardsPage() {
       setIsResponseDrawerOpen(true)
     } catch (err) {
       console.error(err)
-      setInitialAgentMessage("Désolé, je n'ai pas pu démarrer la session créativité pour le moment.")
+      setInitialAgentMessage(
+        t('creativity_error', {
+          fallback: "Désolé, je n'ai pas pu démarrer la session créativité pour le moment.",
+        })
+      )
       setConversationId('error')
       setIsResponseDrawerOpen(true)
     } finally {
@@ -527,9 +543,9 @@ export default function CardsPage() {
               style={{ accentColor: phaseInfo.color }}
             />
             <div className="mt-2 flex items-center justify-between text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-              <span>0 (Faible)</span>
+              <span>0 ({t('low', { fallback: 'Faible' })})</span>
               <span className="text-base" style={{ color: 'var(--text-primary)' }}>{tempPreConfidence}</span>
-              <span>10 (Élevée)</span>
+              <span>10 ({t('high', { fallback: 'Élevée' })})</span>
             </div>
           </div>
           <button
@@ -537,7 +553,7 @@ export default function CardsPage() {
             className="w-full rounded-full px-6 py-3.5 text-sm font-semibold text-white"
             style={{ background: 'var(--ink)', boxShadow: '0 4px 14px rgba(44,38,32,0.18)', fontFamily: 'var(--font-display)' }}
           >
-            Démarrer la session
+            {t('start_session', { fallback: 'Démarrer la session' })}
           </button>
         </motion.div>
       </div>
@@ -555,10 +571,10 @@ export default function CardsPage() {
         >
           <div className="mb-4 text-center text-[42px]" style={{ color: phaseInfo.color }}>{phaseInfo.letter}</div>
           <h2 className="mb-2 text-center text-[28px]" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
-            Fin de la phase {phaseInfo.label}
+            {t('phase_end_title', { label: phaseInfo.label, fallback: `Fin de la phase ${phaseInfo.label}` })}
           </h2>
           <p className="mb-8 text-center text-sm leading-[1.6]" style={{ color: 'var(--text-secondary)' }}>
-            Comment évaluez-vous la difficulté de cette phase ? (0 = très facile, 10 = très difficile)
+            {t('phase_eval_desc', { fallback: 'Comment évaluez-vous la difficulté de cette phase ? (0 = très facile, 10 = très difficile)' })}
           </p>
           <div className="mb-8">
             <input
@@ -572,9 +588,9 @@ export default function CardsPage() {
               style={{ accentColor: phaseInfo.color }}
             />
             <div className="mt-2 flex items-center justify-between text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-              <span>0 (Facile)</span>
+              <span>0 ({t('easy', { fallback: 'Facile' })})</span>
               <span className="text-base" style={{ color: phaseInfo.color }}>{phaseDifficulty}</span>
-              <span>10 (Difficile)</span>
+              <span>10 ({t('difficult', { fallback: 'Difficile' })})</span>
             </div>
           </div>
           <button
@@ -583,7 +599,7 @@ export default function CardsPage() {
             className="w-full rounded-full px-6 py-3.5 text-sm font-semibold text-white disabled:opacity-60"
             style={{ background: phaseInfo.color, boxShadow: `0 4px 14px ${phaseInfo.color}40`, fontFamily: 'var(--font-display)' }}
           >
-            Continuer
+            {t('continue', { fallback: 'Continuer' })}
           </button>
         </motion.div>
       </div>
@@ -611,7 +627,11 @@ export default function CardsPage() {
 
           <div className="flex items-center gap-2 sm:gap-3">
             {audioError && <span className="hidden text-xs text-red-500 sm:inline">{audioError}</span>}
-            {isUploading && <span className="hidden text-xs" style={{ color: 'var(--ink-soft)' }}>Envoi audio...</span>}
+            {isUploading && (
+              <span className="hidden text-xs" style={{ color: 'var(--ink-soft)' }}>
+                {t('uploading_audio', { fallback: 'Envoi audio...' })}
+              </span>
+            )}
             <button
               onClick={isRecording ? stopRecording : startRecording}
               className="rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors"
@@ -621,7 +641,15 @@ export default function CardsPage() {
                 borderColor: isRecording ? 'rgba(239,68,68,0.35)' : 'var(--line)',
               }}
             >
-              {isRecording ? <span className="flex items-center gap-2"><Square fill="currentColor" size={10} className="text-red-500 animate-pulse inline" /> Stop Rec</span> : <><Mic size={14} className="mr-1 inline" /> Rec</>}
+              {isRecording ? (
+                <span className="flex items-center gap-2">
+                  <Square fill="currentColor" size={10} className="text-red-500 animate-pulse inline" /> {t('stop_rec', { fallback: 'Stop Rec' })}
+                </span>
+              ) : (
+                <>
+                  <Mic size={14} className="mr-1 inline" /> {t('rec', { fallback: 'Rec' })}
+                </>
+              )}
             </button>
             <span className="rounded-full border px-3 py-1.5 text-xs font-semibold" style={{ background: 'var(--paper)', color: 'var(--ink-soft)', borderColor: 'var(--line)' }}>
               {tNav(userInteractions.length === 1 ? 'interactions' : 'interactions_plural', { count: userInteractions.length })}
@@ -780,7 +808,7 @@ export default function CardsPage() {
                           <button
                             onClick={handleEnlightenMe}
                             className="flex-shrink-0 flex items-center justify-center w-11 h-11 rounded-full bg-orange-100 text-orange-500 hover:bg-orange-200 hover:scale-105 transition-transform shadow-sm"
-                            title="Éclairez-moi (Agent Créativité)"
+                            title={t('enlighten_me_title', { fallback: 'Éclairez-moi (Agent Créativité)' })}
                           >
                             <Lightbulb size={24} />
                           </button>
@@ -803,7 +831,7 @@ export default function CardsPage() {
                     onClick={handlePrevCard}
                     className="flex h-12 w-12 items-center justify-center rounded-full border bg-[var(--paper)] shadow-[var(--shadow)] transition-colors hover:bg-[var(--ink)] hover:text-[var(--cream)]"
                     style={{ borderColor: 'var(--line)' }}
-                    title="Previous card"
+                    title={t('prev_card', { fallback: 'Previous card' })}
                   >
                     <ArrowIcon direction="left" />
                   </button>
@@ -820,7 +848,7 @@ export default function CardsPage() {
                     onClick={handleNewCard}
                     className="flex h-12 w-12 items-center justify-center rounded-full border bg-[var(--paper)] shadow-[var(--shadow)] transition-colors hover:bg-[var(--ink)] hover:text-[var(--cream)]"
                     style={{ borderColor: 'var(--line)' }}
-                    title="Next card"
+                    title={t('next_card', { fallback: 'Next card' })}
                   >
                     <ArrowIcon direction="right" />
                   </button>
@@ -851,7 +879,7 @@ export default function CardsPage() {
                     id="questions-input"
                     value={currentQuestions}
                     onChange={(e) => handleQuestionsChange(e.target.value)}
-                    placeholder="Questions soulevées par cette carte (optionnel)..."
+                    placeholder={t('questions_placeholder', { fallback: 'Questions soulevées par cette carte (optionnel)...' })}
                     disabled={submitting}
                     className="mt-3 min-h-[80px] w-full resize-y rounded-[14px] border px-4 py-3 text-sm leading-[1.55] outline-none transition-colors placeholder:opacity-70 disabled:cursor-not-allowed disabled:opacity-70"
                     style={{ background: '#fff', color: 'var(--text-primary)', borderColor: 'var(--line)' }}
@@ -890,7 +918,7 @@ export default function CardsPage() {
                       className="w-full sm:w-auto rounded-full border px-5 py-3.5 text-sm font-bold transition-all shadow-sm"
                       style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#2563eb' }}
                     >
-                      <Brain size={18} className="mr-2 inline" /> Je suis bloqué
+                      <Brain size={18} className="mr-2 inline" /> {t('stuck_btn', { fallback: 'Je suis bloqué' })}
                     </motion.button>
 
                     <div className="flex-1 flex gap-3 w-full">
@@ -952,7 +980,11 @@ export default function CardsPage() {
                         {t('add_card_btn')}
                       </button>
                       <p className="text-xs leading-[1.5]" style={{ color: 'var(--ink-soft)' }}>
-                        Current deck: {phaseInfo.letter} {phaseInfo.label}
+                        {t('current_deck_label', {
+                          letter: phaseInfo.letter,
+                          label: phaseInfo.label,
+                          fallback: `Current deck: ${phaseInfo.letter} ${phaseInfo.label}`,
+                        })}
                       </p>
                     </div>
                   </div>

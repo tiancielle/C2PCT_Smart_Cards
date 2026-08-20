@@ -60,7 +60,7 @@ export default function GroupPage() {
     currentRating, currentAnswer, currentQuestions,
     setCurrentRating, setCurrentAnswer, setCurrentQuestions, setCurrentPhase,
     userInteractions, reset,
-    phaseCardIndices, setPhaseCardIndex, // Added
+    phaseCardIndices, setPhaseCardIndex,
   } = useSessionStore()
 
   const [loadingCards, setLoadingCards] = useState(!cards)
@@ -92,16 +92,6 @@ export default function GroupPage() {
   const timerRef = useRef<number>(0)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
   
-  // Card dragging
-  const [cardDirection, setCardDirection] = useState<1 | -1>(1)
-  const [dragging, setDragging] = useState(false)
-  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 })
-  const dragRef = useRef<{ startX: number; startY: number; pointerId: number | null }>({
-    startX: 0,
-    startY: 0,
-    pointerId: null,
-  })
-  
   const startTimer = useCallback(() => {
     timerRef.current = 0
     if (intervalRef.current) clearInterval(intervalRef.current)
@@ -124,7 +114,6 @@ export default function GroupPage() {
     setSession(sessionId)
     connect(workshopId, token)
 
-    // Fetch workshop to know admin_id
     fetch(`${API_URL}/api/workshops/${workshopId}`, {
       headers: { Authorization: `Bearer ${token}` },
     })
@@ -146,13 +135,13 @@ export default function GroupPage() {
         setFacilitatorContent(res.message)
       } catch (err) {
         console.error(err)
-        setFacilitatorContent("Bienvenue dans cette nouvelle phase. Prenez le temps d'analyser la situation.")
+        setFacilitatorContent(t('agent_welcome_default'))
       } finally {
         setAgentLoading(false)
       }
     }
     triggerFacilitator()
-  }, [currentPhase, isHydrated, sessionId])
+  }, [currentPhase, isHydrated, sessionId, t])
 
   async function handleCoachStrategy(strategyName: string) {
     if (!token || !currentCard) return
@@ -172,7 +161,7 @@ export default function GroupPage() {
       setIsResponseDrawerOpen(true)
     } catch (err) {
       console.error(err)
-      setInitialAgentMessage("Désolé, je n'ai pas pu démarrer la session de coaching pour le moment.")
+      setInitialAgentMessage(t('coach_error'))
       setConversationId('error')
       setIsResponseDrawerOpen(true)
     } finally {
@@ -197,7 +186,7 @@ export default function GroupPage() {
       setIsResponseDrawerOpen(true)
     } catch (err) {
       console.error(err)
-      setInitialAgentMessage("Désolé, je n'ai pas pu démarrer la session créativité pour le moment.")
+      setInitialAgentMessage(t('creativity_error'))
       setConversationId('error')
       setIsResponseDrawerOpen(true)
     } finally {
@@ -237,14 +226,11 @@ export default function GroupPage() {
   // Report progress whenever phase or card index changes
   useEffect(() => {
     if (clientId && cards) {
-        // Simple progress indicator: current phase index + card index in phase
         const phaseIndex = getCurrentPhaseIndex()
         const cardIndex = phaseCardIndices?.[currentPhase] ?? 0
         reportProgress(clientId, phaseIndex * 100 + cardIndex)
     }
   }, [currentPhase, phaseCardIndices, cards, clientId, reportProgress, getCurrentPhaseIndex])
-
-  const phaseCardIndicesActual = phaseCardIndices // use the one from useSessionStore
 
   // Check if all participants are at current step
   const allReady = participants.every(p => {
@@ -255,9 +241,8 @@ export default function GroupPage() {
   })
   
   const handleNext = () => {
-    // Only advance if all are ready (or just for testing, allow it if admin)
     if (!allReady && user?.id !== workshopAdminId) {
-        alert("Attente des autres participants...")
+        alert(t('waiting_others_alert'))
         return
     }
     const elapsed = stopTimer()
@@ -307,14 +292,12 @@ export default function GroupPage() {
     }
   }, [sessionId, stopTimer, startTimer, goToNextCard, goToNextPhase, setCurrentAnswer, setCurrentQuestions, setCurrentRating, sendMessage, clientId, currentPhase, phaseCardIndices, setCurrentPhase, setPhaseCardIndex])
 
-  // Request state on connection
   useEffect(() => {
     if (isConnected && clientId) {
       sendMessage('request_state', { sender_id: clientId })
     }
   }, [isConnected, sendMessage, clientId])
 
-  // Handlers for Request/Send State
   const handleRequestState = (e: any) => {
     const { sender_id } = e.detail
     if (sender_id !== clientId) {
@@ -346,7 +329,6 @@ export default function GroupPage() {
   function handleSubmitAnswer() {
     const elapsed = stopTimer()
 
-    // Record in store
     const state = useSessionStore.getState()
     const card = state.getCurrentCard()
     if (!card) return
@@ -366,8 +348,7 @@ export default function GroupPage() {
     }
     useSessionStore.setState(s => ({ userInteractions: [...s.userInteractions, interaction] }))
 
-    // Announce submission in chat
-    sendMessage('chat', { content: `✅ ${user?.email ?? 'Participant'} a soumis une réponse.` })
+    sendMessage('chat', { content: `✅ ${user?.email ?? t('participant')} ${t('participant_submitted_chat')}` })
     sendMessage('submit_answer')
 
     setAnswerSubmitted(true)
@@ -393,10 +374,8 @@ export default function GroupPage() {
     sendMessage('submit_vote', { vote })
   }
 
-  // Voting resolution (Admin only)
   useEffect(() => {
     if (isAdmin && groupPhaseState === 'voting') {
-      // Need at least one participant and everyone must have voted
       const participantsList = workshopParticipants ?? participants
       const totalVoters = Object.keys(groupVotes).length
       const allVoted = participantsList.length > 0 && participantsList.every(p => groupVotes[typeof p === 'string' ? p : p.user_id] !== undefined)
@@ -423,15 +402,14 @@ export default function GroupPage() {
       })
       const data = await res.json()
       setSummary(data.ai_synthesis)
-      sendMessage('chat', { content: `📊 Synthèse générée — consultez le rapport.` })
+      sendMessage('chat', { content: `📊 ${t('summary_generated_chat')}` })
     } catch {
-      setSummary('Erreur lors de la génération de la synthèse.')
+      setSummary(t('summary_error'))
     } finally {
       setSummarizing(false)
     }
   }
 
-  // ── Render Guards ─────────────────────────────────────────────────────────────
   if (!isHydrated || !sessionId) return null
 
   if (loadingCards || !isConnected) {
@@ -447,7 +425,6 @@ export default function GroupPage() {
     )
   }
 
-  // ── All phases complete screen ─────────────────────────────────────────────
   if (allPhasesComplete) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center px-4" style={{ background: 'var(--bg-base)' }}>
@@ -459,18 +436,17 @@ export default function GroupPage() {
         >
           <div className="text-6xl mb-4">🎉</div>
           <h2 className="text-3xl font-extrabold mb-3" style={{ fontFamily: 'var(--font-display)' }}>
-            Toutes les phases terminées !
+            {t('all_phases_title')}
           </h2>
           <p className="text-sm mb-8" style={{ color: 'var(--text-secondary)' }}>
-            Vous avez complété les {PHASE_ORDER.length} phases C2PCT.<br />
-            {userInteractions.length} réponses enregistrées.
+            {t('all_phases_sub', { count: PHASE_ORDER.length })}<br />
+            {t('responses_recorded', { count: userInteractions.length })}
           </p>
 
-          {/* Admin-only: Summarize workshop */}
           {isAdmin && (
             <div className="mb-6 p-5 rounded-2xl" style={{ background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.25)' }}>
               <p className="text-sm font-semibold mb-3" style={{ color: '#a78bfa' }}>
-                🛡️ Accès Administrateur — Générer la synthèse collective
+                🛡️ {t('admin_access_title')}
               </p>
               <button
                 onClick={handleSummarize}
@@ -484,14 +460,13 @@ export default function GroupPage() {
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
                     </svg>
-                    Analyse en cours…
+                    {t('analyzing')}
                   </span>
-                ) : '📊 Générer la synthèse du workshop'}
+                ) : `📊 ${t('generate_summary_btn')}`}
               </button>
             </div>
           )}
 
-          {/* Summary output */}
           {summary && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
@@ -499,14 +474,14 @@ export default function GroupPage() {
               className="mb-6 p-5 rounded-2xl text-left"
               style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}
             >
-              <h3 className="text-sm font-bold mb-2 text-purple-400">Synthèse collective</h3>
+              <h3 className="text-sm font-bold mb-2 text-purple-400">{t('collective_summary')}</h3>
               <p className="text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>{summary}</p>
             </motion.div>
           )}
 
           {!isAdmin && (
             <p className="text-sm mb-6" style={{ color: 'var(--text-muted)' }}>
-              En attente que l'administrateur génère la synthèse collective.
+              {t('waiting_admin_summary')}
             </p>
           )}
 
@@ -515,28 +490,25 @@ export default function GroupPage() {
             className="px-8 py-3 rounded-xl font-semibold text-sm text-white transition-all"
             style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-muted)', color: 'var(--text-secondary)' }}
           >
-            Quitter la session →
+            {t('leave_session')}
           </button>
         </motion.div>
       </div>
     )
   }
 
-  // ── Main Session UI ───────────────────────────────────────────────────────────
   return (
     <div className="min-h-screen flex flex-col md:flex-row" style={{ background: 'var(--bg-base)' }}>
 
       {/* ── LEFT: Card + Individual Answer ── */}
       <main className="flex-1 flex flex-col items-center px-4 pt-6 pb-8 border-r overflow-y-auto" style={{ borderColor: 'var(--border-subtle)' }}>
 
-        {/* Background glow */}
         <div
           aria-hidden
           className="pointer-events-none fixed inset-0 -z-10 transition-all duration-1000"
           style={{ background: `radial-gradient(ellipse 60% 40% at 50% 0%, ${cfg.glow}, transparent 60%), var(--bg-base)` }}
         />
 
-        {/* Header */}
         <header className="w-full max-w-2xl flex justify-between items-center mb-6">
           <button
             onClick={() => { reset(); router.push(`/${locale}/dashboard`) }}
@@ -547,7 +519,7 @@ export default function GroupPage() {
           </button>
           <div className="flex items-center gap-2">
             {audioError && <span className="text-xs text-red-500">{audioError}</span>}
-            {isUploading && <span className="text-xs text-neutral-500">Envoi…</span>}
+            {isUploading && <span className="text-xs text-neutral-500">{t('uploading')}</span>}
             <button
               onClick={isRecording ? stopRecording : startRecording}
               className="text-xs px-3 py-1.5 rounded-full transition-colors flex items-center gap-1.5"
@@ -558,8 +530,8 @@ export default function GroupPage() {
               }}
             >
               {isRecording
-                ? <><Square fill="currentColor" size={10} className="mr-1 inline animate-pulse text-red-500" /> Stop Rec</>
-                : <><Mic size={14} className="mr-1 inline" /> Rec</>}
+                ? <><Square fill="currentColor" size={10} className="mr-1 inline animate-pulse text-red-500" /> {t('stop_rec')}</>
+                : <><Mic size={14} className="mr-1 inline" /> {t('rec')}</>}
             </button>
             <span className="text-xs px-3 py-1.5 rounded-full" style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)', border: '1px solid var(--border-subtle)' }}>
               <Users size={14} className="mr-1 inline" /> {participants.length}
@@ -569,7 +541,6 @@ export default function GroupPage() {
 
         <div className="w-full max-w-5xl">
 
-          {/* Phase stepper */}
           <div className="flex items-center gap-0 justify-center mb-8">
             {PHASE_ORDER.map((phase, i) => {
               const pcfg = PHASE_CONFIG[phase]
@@ -607,7 +578,6 @@ export default function GroupPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {/* Card */}
             {currentCard && (
               <AnimatePresence mode="wait">
                 <motion.article
@@ -643,7 +613,7 @@ export default function GroupPage() {
                     <button
                       onClick={handleEnlightenMe}
                       className="flex-shrink-0 flex items-center justify-center w-11 h-11 rounded-full bg-orange-100 text-orange-500 hover:bg-orange-200 hover:scale-105 transition-transform shadow-sm"
-                      title="Éclairez-moi (Agent Créativité)"
+                      title={t('enlighten_me_tooltip')}
                     >
                       <span className="text-xl">💡</span>
                     </button>
@@ -659,7 +629,6 @@ export default function GroupPage() {
             </AnimatePresence>
           )}
 
-          {/* Answer form / submitted state */}
           <AnimatePresence mode="wait">
             {groupPhaseState === 'justifying' || groupPhaseState === 'voting' ? (
               <motion.div
@@ -713,7 +682,7 @@ export default function GroupPage() {
                             </div>
                           ) : (
                             <div className="text-center text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
-                              Vous avez voté {groupVotes[clientId!] === 'accept' ? <ThumbsUp size={16} className="inline ml-1" /> : <ThumbsDown size={16} className="inline ml-1" />}
+                              {t('you_voted')} {groupVotes[clientId!] === 'accept' ? <ThumbsUp size={16} className="inline ml-1" /> : <ThumbsDown size={16} className="inline ml-1" />}
                             </div>
                           )}
                           <div className="p-4 rounded-xl text-center text-sm font-semibold" style={{ background: 'var(--bg-base)', color: 'var(--text-muted)' }}>
@@ -725,7 +694,7 @@ export default function GroupPage() {
                   ) : (
                     <div className="flex flex-col gap-4">
                       <div className="p-4 rounded-2xl text-sm" style={{ background: 'var(--bg-base)', color: 'var(--text-primary)' }}>
-                        {groupJustificationText || <span className="opacity-50">L'administrateur rédige la justification...</span>}
+                        {groupJustificationText || <span className="opacity-50">{t('admin_writing_justification')}</span>}
                       </div>
                       
                       {groupPhaseState === 'voting' && !groupVotes[clientId!] ? (
@@ -747,7 +716,7 @@ export default function GroupPage() {
                         </div>
                       ) : groupPhaseState === 'voting' && groupVotes[clientId!] ? (
                         <div className="text-center text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
-                          Vous avez voté {groupVotes[clientId!] === 'accept' ? '👍' : '👎'}
+                          {t('you_voted')} {groupVotes[clientId!] === 'accept' ? '👍' : '👎'}
                         </div>
                       ) : null}
                     </div>
@@ -762,16 +731,15 @@ export default function GroupPage() {
                 exit={{ opacity: 0, y: -10 }}
                 className="flex flex-col gap-4 mb-6"
               >
-                {/* Answer */}
                 <div>
                   <label className="block text-xs mb-2 uppercase tracking-wide font-semibold" style={{ color: cfg.color }}>
-                    Votre réponse <span style={{ color: '#ef4444' }}>*</span>
+                    {t('your_answer')} <span style={{ color: '#ef4444' }}>*</span>
                   </label>
                   <textarea
                     id="group-answer"
                     value={currentAnswer}
                     onChange={e => setCurrentAnswer(e.target.value)}
-                    placeholder="Rédigez votre réponse personnelle…"
+                    placeholder={t('answer_placeholder')}
                     rows={5}
                     className="w-full p-5 rounded-3xl text-sm resize-y focus:outline-none transition-all"
                     style={{
@@ -784,26 +752,24 @@ export default function GroupPage() {
                   />
                 </div>
 
-                {/* Questions (optional) */}
                 <div>
                   <label className="block text-xs mb-2 uppercase tracking-wide font-semibold" style={{ color: 'var(--text-muted)' }}>
-                    Questions soulevées <span style={{ color: 'var(--text-muted)' }}>(optionnel)</span>
+                    {t('questions_raised')} <span style={{ color: 'var(--text-muted)' }}>({t('optional')})</span>
                   </label>
                   <textarea
                     id="group-questions"
                     value={currentQuestions}
                     onChange={e => setCurrentQuestions(e.target.value)}
-                    placeholder="Quelles questions cette carte a-t-elle soulevées ?"
+                    placeholder={t('questions_placeholder')}
                     rows={2}
                     className="w-full p-4 rounded-2xl text-sm resize-y focus:outline-none transition-all"
                     style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)' }}
                   />
                 </div>
 
-                {/* Rating — mandatory */}
                 <div>
                   <label className="block text-xs mb-2 uppercase tracking-wide font-semibold" style={{ color: 'var(--text-muted)' }}>
-                    Évaluation de la carte <span style={{ color: '#ef4444' }}>*</span>
+                    {t('card_evaluation')} <span style={{ color: '#ef4444' }}>*</span>
                   </label>
                   <div className="flex gap-3">
                     <RatingPill
@@ -825,15 +791,13 @@ export default function GroupPage() {
                   </div>
                 </div>
 
-                {/* Validation hint */}
                 {!isFormValid && (currentAnswer.trim() || currentRating !== 'none') && (
                   <p className="text-xs mb-4" style={{ color: 'var(--text-muted)' }}>
-                    {!currentAnswer.trim() && '⚠️ La réponse est obligatoire. '}
-                    {currentRating === 'none' && '⚠️ L\'évaluation est obligatoire.'}
+                    {!currentAnswer.trim() && `${t('error_answer_required')} `}
+                    {currentRating === 'none' && t('error_rating_required')}
                   </p>
                 )}
 
-                {/* Submit */}
                 <div className="mt-6 flex flex-col sm:flex-row items-center gap-3">
                   <motion.button
                     id="btn-stuck-group"
@@ -843,7 +807,7 @@ export default function GroupPage() {
                     className="w-full sm:w-auto rounded-full border px-5 py-3.5 text-sm font-bold transition-all shadow-sm"
                     style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#2563eb' }}
                   >
-                    <Brain size={18} className="mr-2 inline" /> Je suis bloqué
+                    <Brain size={18} className="mr-2 inline" /> {t('stuck_btn')}
                   </motion.button>
 
                   <div className="flex-1 flex gap-3 w-full">
@@ -862,7 +826,7 @@ export default function GroupPage() {
                         border: isFormValid ? 'none' : '1px solid var(--border-muted)',
                       }}
                     >
-                      <Check size={18} className="mr-2 inline" /> Valider ma réponse
+                      <Check size={18} className="mr-2 inline" /> {t('submit_answer_btn')}
                     </motion.button>
                   </div>
                 </div>
@@ -875,19 +839,17 @@ export default function GroupPage() {
                 exit={{ opacity: 0 }}
                 className="mb-6"
               >
-                {/* Confirmed state */}
                 <div
                   className="p-6 rounded-2xl text-center mb-4"
                   style={{ background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.3)' }}
                 >
                   <div className="text-3xl mb-2">✅</div>
-                  <p className="font-semibold" style={{ color: '#10b981' }}>Réponse enregistrée !</p>
+                  <p className="font-semibold" style={{ color: '#10b981' }}>{t('response_saved')}</p>
                   <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
-                    Passez à la carte suivante ou à la prochaine phase.
+                    {t('proceed_next')}
                   </p>
                 </div>
 
-                {/* Navigation (Admin only) */}
                 {isAdmin ? (
                   <div className="flex flex-col gap-3">
                     <div className="flex gap-3">
@@ -896,7 +858,7 @@ export default function GroupPage() {
                         className="flex-1 py-3.5 rounded-2xl font-semibold text-sm transition-all"
                         style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-muted)', color: 'var(--text-secondary)' }}
                       >
-                        Autre carte →
+                        {t('another_card')}
                       </button>
                       <button
                         onClick={handleNextPhase}
@@ -908,19 +870,19 @@ export default function GroupPage() {
                         }}
                       >
                         {phaseIndex === PHASE_ORDER.length - 1
-                          ? '🏁 Terminer'
+                          ? t('finish_term')
                           : t('finish_phase_btn')}
                       </button>
                     </div>
                     {participantsSubmitted.length < participants.length && (
                       <p className="text-center text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
-                        En attente des réponses... ({participantsSubmitted.length} / {participants.length})
+                        {t('waiting_answers', { submitted: participantsSubmitted.length, total: participants.length })}
                       </p>
                     )}
                   </div>
                 ) : (
                   <div className="p-4 rounded-2xl text-center text-sm font-semibold" style={{ color: 'var(--text-muted)', background: 'var(--bg-elevated)' }}>
-                    ⏳ En attente de l'administrateur pour passer à l'étape suivante...
+                    {t('waiting_admin_next')}
                   </div>
                 )}
               </motion.div>
@@ -933,13 +895,13 @@ export default function GroupPage() {
       {/* ── RIGHT: Group Chat ── */}
       <aside className="w-full md:w-80 flex flex-col h-[50vh] md:h-screen" style={{ background: 'var(--bg-surface)' }}>
         <div className="p-4 border-b text-sm font-semibold text-center" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}>
-          💬 Discussion de groupe
+          {t('group_chat_title')}
         </div>
 
         <div ref={chatRef} className="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
           {chatMessages.length === 0 && (
             <p className="text-xs text-center mt-6" style={{ color: 'var(--text-muted)' }}>
-              Partagez vos réflexions avec le groupe…
+              {t('empty_chat')}
             </p>
           )}
           {chatMessages.map(msg => {
@@ -947,7 +909,7 @@ export default function GroupPage() {
             return (
               <div key={msg.id} className={`flex flex-col max-w-[85%] ${isMe ? 'self-end items-end' : 'self-start items-start'}`}>
                 <span className="text-[10px] mb-1" style={{ color: 'var(--text-muted)' }}>
-                  {isMe ? 'Vous' : 'Participant'}
+                  {isMe ? t('you') : t('participant')}
                 </span>
                 <div
                   className="px-3 py-2 rounded-2xl text-sm"
