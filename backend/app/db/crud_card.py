@@ -18,7 +18,8 @@ def create_card(db: DBSession, card_in: CardCreate) -> Card:
         phase=card_in.phase,
         question_text=card_in.question_text,
         order_in_phase=card_in.order_in_phase,
-        fos_type=card_in.fos_type
+        fos_type=card_in.fos_type,
+        translations=card_in.translations
     )
     db.add(new_card)
     db.commit()
@@ -34,6 +35,8 @@ def update_card(db: DBSession, card: Card, card_in: CardUpdate) -> Card:
         card.order_in_phase = card_in.order_in_phase
     if card_in.fos_type is not None:
         card.fos_type = card_in.fos_type
+    if card_in.translations is not None:
+        card.translations = card_in.translations
     db.commit()
     db.refresh(card)
     return card

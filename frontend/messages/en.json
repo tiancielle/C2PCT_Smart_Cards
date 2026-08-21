@@ -327,38 +327,51 @@
     "manage_cards": "Manage Cards",
     "manage_workshops": "Manage Workshops",
      "cards": {
-    "title":"Manage Cards",
-    "delete": "Delete",
-    "modify":"Modify",
-    "update": "Update",
-    "cancel": "Cancel",
-    "phase": "Phase",
-    "question_text": "Question Text",
-    "order": "Order",
-    "fos_type": "FOS Type",
-    "actions": "Actions",
-    "phases":{
-      "understand": "Understand",
-      "decompose": "Decompose",
-      "structure": "Structure",
-      "transfer": "Transfer",
-      "communicate": "Communicate",
-      "evaluate": "Evaluate",
-      "metacognition": "Metacognition"
-    },
-    "add": "Add Card",
-    "add_card": "Add Card",
-    "question_placeholder": "Write a new question...",
-    "fos_options": {
-      "generalized": "Generalized",
-      "teacher": "Teachers",
-      "student": "Students",
-      "researcher": "Researchers",
-      "instructional_designer": "Instructional Designers",
-      "organization": "Organizations",
-      "decision_maker": "Decision Makers"
+      "title": "Card Management",
+      "edit_card": "Edit Card",
+      "add_card": "Add New Card",
+      "phase": "Phase",
+      "order": "Order",
+      "fos_type": "FOS Target",
+      "question_text": "Question Text (EN)",
+      "question_placeholder": "Enter the card question or prompt...",
+      "translations": "Translations",
+      "translation_placeholder": "Translate text...",
+      "update": "Update Card",
+      "add": "Add Card",
+      "cancel": "Cancel",
+      "actions": "Actions",
+      "translation_missing": "Translation missing",
+      "modify": "Edit",
+      "delete": "Delete",
+      "no_cards": "No cards found.",
+      "error_save": "An error occurred while saving the card.",
+      "confirm_delete": "Are you sure you want to delete this card?",
+      "error_delete": "An error occurred while deleting the card.",
+      "phases": {
+        "understand": "Understand",
+        "decompose": "Decompose",
+        "structure": "Structure",
+        "transfer": "Transfer & Generalize",
+        "communicate": "Communicate",
+        "evaluate": "Evaluate & Improve",
+        "metacognition": "Metacognition"
+      },
+      "fos_options": {
+        "generalized": "Generalized (All)",
+        "student": "Student",
+        "teacher": "Teacher",
+        "researcher": "Researcher",
+        "instructional_designer": "Instructional Designer",
+        "organization": "Organization",
+        "decision_maker": "Decision Maker"
+      },
+      "locales": {
+        "fr": "French",
+        "es": "Spanish",
+        "ar": "Arabic"
+      }
     }
-  }
   },
   "facilitator": {
     "title": "The Facilitator",

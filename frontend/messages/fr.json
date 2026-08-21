@@ -335,38 +335,51 @@
     "manage_cards": "Gérer les cartes",
     "manage_workshops": "Gérer les ateliers",
     "cards": {
-          "title":"Gestion des Cartes",
-    "delete": "Supprimer",
-    "modify":"Modifier",
-    "update": "Mettre à jour",
-    "cancel": "Annuler",
-    "phase": "Phase",
-    "question_text": "Texte de la Question",
-    "order": "Ordre",
-    "fos_type": "Type de Domaine d'Étude",
-    "actions": "Actions",
-    "phases":{
-      "understand": "Comprendre",
-      "decompose": "écomposer",
-      "structure": "Structurer",
-      "transfer": "Transférer",
-      "communicate": "Communiquer",
-      "evaluate": "Évaluer",
-      "metacognition": "Métacognition"
-    },
-    "add": "Ajouter une Carte",
-    "add_card": "Ajouter une Carte",
-    "question_placeholder": "Écrivez une nouvelle question...",
-    "fos_options": {
-      "generalized": "Généralisé",
-      "teacher": "Enseignants",
-      "student": "Étudiants",
-      "researcher": "Rechercheurs",
-      "instructional_designer": "Concepteurs instructionnels",
-      "organization": "Organisations",
-      "decision_maker": "Preneurs de décision"
+      "title": "Gestion des Cartes",
+      "edit_card": "Modifier la Carte",
+      "add_card": "Ajouter une Carte",
+      "phase": "Phase",
+      "order": "Ordre",
+      "fos_type": "Cible FOS",
+      "question_text": "Texte de la Question (EN)",
+      "question_placeholder": "Saisissez la question ou le texte de la carte...",
+      "translations": "Traductions",
+      "translation_placeholder": "Saisir la traduction...",
+      "update": "Mettre à jour",
+      "add": "Ajouter",
+      "cancel": "Annuler",
+      "actions": "Actions",
+      "translation_missing": "Traduction manquante",
+      "modify": "Modifier",
+      "delete": "Supprimer",
+      "no_cards": "Aucune carte trouvée.",
+      "error_save": "Une erreur est survenue lors de l'enregistrement de la carte.",
+      "confirm_delete": "Êtes-vous sûr de vouloir supprimer cette carte ?",
+      "error_delete": "Une erreur est survenue lors de la suppression de la carte.",
+      "phases": {
+        "understand": "Comprendre",
+        "decompose": "Décomposer",
+        "structure": "Structurer",
+        "transfer": "Transférer & Généraliser",
+        "communicate": "Communiquer",
+        "evaluate": "Évaluer & Améliorer",
+        "metacognition": "Métacognition"
+      },
+      "fos_options": {
+        "generalized": "Généralisé (Tous)",
+        "student": "Étudiant",
+        "teacher": "Enseignant",
+        "researcher": "Chercheur",
+        "instructional_designer": "Ingénieur Pédagogique",
+        "organization": "Organisation",
+        "decision_maker": "Décideur"
+      },
+      "locales": {
+        "fr": "Français",
+        "es": "Espagnol",
+        "ar": "Arabe"
+      }
     }
-  }
   },
   "facilitator": {
     "title": "Le Facilitateur",

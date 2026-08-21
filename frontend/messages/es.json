@@ -327,38 +327,51 @@
     "manage_cards": "Gestionar Tarjetas",
     "manage_workshops": "Administrar Talleres",
      "cards": {
-    "title":"Gestionar Tarjetas",
-    "delete": "Eliminar",
-    "modify":"Modificar",
-    "update": "Actualizar",
-    "cancel": "Cancelar",
-    "phase": "Fase",
-    "question_text": "Texto de la Pregunta",
-    "order": "Orden",
-    "fos_type": "Tipo de FOS",
-    "actions": "Acciones",
-    "phases":{
-      "understand": "Comprender",
-      "decompose": "Descomponer",
-      "structure": "Estructurar",
-      "transfer": "Transferir",
-      "communicate": "Comunicar",
-      "evaluate": "Evaluar",
-      "metacognition": "Metacognición"
-    },
-    "add": "Añadir Tarjeta",
-    "add_card": "Añadir Tarjeta",
-    "question_placeholder": "Escribe una nueva pregunta...",
-    "fos_options": {
-      "generalized": "Generalizado",
-      "teacher": "Docentes",
-      "student": "Estudiantes",
-      "researcher": "Investigadores",
-      "instructional_designer": "Diseñadores instruccionales",
-      "organization": "Organizaciones",
-      "decision_maker": "Tomadores de decisiones"
+      "title": "Gestión de Tarjetas",
+      "edit_card": "Editar Tarjeta",
+      "add_card": "Añadir Nueva Tarjeta",
+      "phase": "Fase",
+      "order": "Orden",
+      "fos_type": "Objetivo FOS",
+      "question_text": "Texto de la Pregunta (EN)",
+      "question_placeholder": "Ingrese la pregunta o el texto de la tarjeta...",
+      "translations": "Traducciones",
+      "translation_placeholder": "Traducir texto...",
+      "update": "Actualizar Tarjeta",
+      "add": "Añadir Tarjeta",
+      "cancel": "Cancelar",
+      "actions": "Acciones",
+      "translation_missing": "Traducción faltante",
+      "modify": "Editar",
+      "delete": "Eliminar",
+      "no_cards": "No se encontraron tarjetas.",
+      "error_save": "Ocurrió un error al guardar la tarjeta.",
+      "confirm_delete": "¿Está seguro de que desea eliminar esta tarjeta?",
+      "error_delete": "Ocurrió un error al eliminar la tarjeta.",
+      "phases": {
+        "understand": "Comprender",
+        "decompose": "Descomponer",
+        "structure": "Estructurar",
+        "transfer": "Transferir y Generalizar",
+        "communicate": "Comunicar",
+        "evaluate": "Evaluar y Mejorar",
+        "metacognition": "Metacognición"
+      },
+      "fos_options": {
+        "generalized": "Generalizado (Todos)",
+        "student": "Estudiante",
+        "teacher": "Profesor",
+        "researcher": "Investigador",
+        "instructional_designer": "Diseñador Instruccional",
+        "organization": "Organización",
+        "decision_maker": "Toma de Decisiones"
+      },
+      "locales": {
+        "fr": "Francés",
+        "es": "Español",
+        "ar": "Árabe"
+      }
     }
-  }
   },
   "facilitator": {
     "title": "El Facilitador",

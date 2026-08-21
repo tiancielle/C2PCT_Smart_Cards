@@ -327,38 +327,51 @@
     "manage_cards": "إدارة البطاقات",
     "manage_workshops": "إدارة ورش العمل",
     "cards": {
-    "title":"إدارة البطاقات",
-    "delete": "حذف",
-    "modify":"تعديل",
-    "update": "تحديث",
-    "cancel": "إلغاء",
-    "phase": "مرحلة",
-    "question_text": "نص السؤال",
-    "order": "ترتيب",
-    "fos_type": "نوع FOS",
-    "actions": "الإجراءات",
-    "phases":{
-      "understand": "فهم",
-      "decompose": "تحليل",
-      "structure": "هيكلة",
-      "transfer": "نقل",
-      "communicate": "تواصل",
-      "evaluate": "تقييم",
-      "metacognition": "ما وراء المعرفة"
-    },
-    "add": "إضافة بطاقة جديدة",
-    "add_card": "إضافة بطاقة جديدة",
-    "question_placeholder": "اكتب سؤالاً جديداً...",
-    "fos_options": {
-      "generalized": "عام",
-      "teacher": " معلمون",
-      "student": "طلاب",
-      "researcher": "باحثون",
-      "instructional_designer": "مصممون تعليميين",
-      "organization": "منظمات",
-      "decision_maker": "اتخاذ القرارات"
+      "title": "إدارة البطاقات",
+      "edit_card": "تعديل البطاقة",
+      "add_card": "إضافة بطاقة جديدة",
+      "phase": "المرحلة",
+      "order": "الترتيب",
+      "fos_type": "فئة FOS المستهدفة",
+      "question_text": "نص السؤال (EN)",
+      "question_placeholder": "أدخل نص السؤال أو البطاقة...",
+      "translations": "الترجمات",
+      "translation_placeholder": "أدخل الترجمة...",
+      "update": "تحديث البطاقة",
+      "add": "إضافة بطاقة",
+      "cancel": "إلغاء",
+      "actions": "إجراءات",
+      "translation_missing": "الترجمة مفقودة",
+      "modify": "تعديل",
+      "delete": "حذف",
+      "no_cards": "لم يتم العثور على أي بطاقات.",
+      "error_save": "حدث خطأ أثناء حفظ البطاقة.",
+      "confirm_delete": "هل أنت تأكد من أنك تريد حذف هذه البطاقة؟",
+      "error_delete": "حدث خطأ أثناء حذف البطاقة.",
+      "phases": {
+        "understand": "الفهم",
+        "decompose": "التفكيك",
+        "structure": "الهيكلة",
+        "transfer": "النقل والتعميم",
+        "communicate": "التواصل",
+        "evaluate": "التقييم والتحسين",
+        "metacognition": "ما وراء المعرفة"
+      },
+      "fos_options": {
+        "generalized": "عام (الجميع)",
+        "student": "طالب",
+        "teacher": "أستاذ",
+        "researcher": "باحث",
+        "instructional_designer": "مصمم تعليمي",
+        "organization": "مؤسسة",
+        "decision_maker": "صانع قرار"
+      },
+      "locales": {
+        "fr": "الفرنسية",
+        "es": "الإسبانية",
+        "ar": "العربية"
+      }
     }
-  }
   },
   "facilitator": {
     "title": "المدرب",
