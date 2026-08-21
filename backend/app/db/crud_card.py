@@ -1,5 +1,5 @@
 """
-CRUD helpers for the Card model.
+CRUD helpers for the Card model. 
 """
 
 import uuid

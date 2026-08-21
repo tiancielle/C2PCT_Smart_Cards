@@ -4,7 +4,7 @@
     "home": "Home",
     "all_decks": "All decks",
     "interactions": "{count} interaction logged",
-    "interactions_plural": "{count} interactions logged"
+    "interactions_plural": " {count} interactions logged"
   },
   "landing": {
     "eyebrow_hero": "A card-based method",

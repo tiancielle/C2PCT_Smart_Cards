@@ -2,7 +2,7 @@
 Seed script: populates the `cards` table with C2PCT methodology questions across 7 decks.
 
 Run inside the backend container (after migrations):
-    python -m app.db.seed
+    python -m app.db.seed 
 """
 
 import logging
