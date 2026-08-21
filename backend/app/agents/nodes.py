@@ -69,7 +69,7 @@ async def generate_facilitator_message(current_phase: str) -> str:
         return "Prenez un instant pour lire les objectifs de cette nouvelle phase."
 
 
-# ─── Coach & Creativity: Multi-turn Socratic conversation ─────────────────────
+# ─── Coach & Creativity: Multi-turn Socratic conversation  ─────────────────────
 
 async def start_agent_conversation(
     db: DBSession,
