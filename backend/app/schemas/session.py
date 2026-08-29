@@ -209,6 +209,14 @@ class CardOut(BaseModel):
     translations: dict | None = None
     order_in_phase: int
     fos_type: str | None = None
+    # Rich content fields (Phase 10)
+    context: str | None = None
+    example: dict | None = None
+    situation: str | None = None
+    use_the_card_to_ask: str | None = None
+    possible_outcomes: str | None = None
+    # Resolved example for the current user's discipline (injected by API)
+    resolved_example: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -220,6 +228,11 @@ class CardCreate(BaseModel):
     translations: dict | None = None
     order_in_phase: int = 0
     fos_type: str | None = None
+    context: str | None = None
+    example: dict | None = None
+    situation: str | None = None
+    use_the_card_to_ask: str | None = None
+    possible_outcomes: str | None = None
 
 
 class CardUpdate(BaseModel):
@@ -229,6 +242,11 @@ class CardUpdate(BaseModel):
     translations: dict | None = None
     order_in_phase: int | None = None
     fos_type: str | None = None
+    context: str | None = None
+    example: dict | None = None
+    situation: str | None = None
+    use_the_card_to_ask: str | None = None
+    possible_outcomes: str | None = None
 
 
 class CardsGroupedByPhase(BaseModel):

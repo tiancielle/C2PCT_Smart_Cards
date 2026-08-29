@@ -161,6 +161,34 @@ class Card(Base):
         default=0,
         comment="Display order within the phase (0-indexed).",
     )
+
+    # ── Rich Card Content (Phase 10) ──────────────────────────────────────────
+    context: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        comment="Background context explaining when and why to use this card.",
+    )
+    example: Mapped[dict | None] = mapped_column(
+        PortableJSONB(),
+        nullable=True,
+        comment="Per-discipline example text. Keys: 'generalized', 'student', 'teacher', 'researcher', etc.",
+    )
+    situation: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        comment="Typical situation or scenario where this card applies.",
+    )
+    use_the_card_to_ask: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        comment="Suggested follow-up questions to ask when using this card.",
+    )
+    possible_outcomes: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        comment="What the user might discover or produce after working with this card.",
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -169,6 +197,7 @@ class Card(Base):
 
     def __repr__(self) -> str:
         return f"<Card id={self.id} phase={self.phase} order={self.order_in_phase}>"
+
 
 
 # ─── User Model ───────────────────────────────────────────────────────────────

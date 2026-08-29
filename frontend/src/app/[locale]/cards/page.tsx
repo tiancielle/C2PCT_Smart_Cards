@@ -88,6 +88,7 @@ export default function CardsPage() {
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 })
   const [customQuestion, setCustomQuestion] = useState('')
   const [isHydrated, setIsHydrated] = useState(false)
+  const [ratingPulse, setRatingPulse] = useState(false)
 
   // ── Persistent input map state per card ────────────────────────────────────
   const [cardInputs, setCardInputs] = useState<
@@ -259,6 +260,19 @@ export default function CardsPage() {
       if (intervalRef.current) clearInterval(intervalRef.current)
     }
   }, [])
+
+  // Pulse rating buttons periodically when no rating selected
+  useEffect(() => {
+    if (currentRating !== 'none') {
+      setRatingPulse(false)
+      return
+    }
+    const id = setInterval(() => {
+      setRatingPulse(true)
+      setTimeout(() => setRatingPulse(false), 1200)
+    }, 8000)
+    return () => clearInterval(id)
+  }, [currentCard?.id, currentRating])
 
   if (!isHydrated || !sessionId || isCompleted) {
     return null
@@ -813,6 +827,33 @@ export default function CardsPage() {
                             <Lightbulb size={24} />
                           </button>
                         </div>
+
+                        {/* Rich Card Content Fields */}
+                        {currentCard.resolved_example && (
+                          <div className="mt-3 rounded-xl px-4 py-3 text-sm leading-[1.55]" style={{ background: 'rgba(255,255,255,0.7)', border: '1px solid var(--line-soft)' }}>
+                            <span className="block text-[11px] font-bold uppercase tracking-[0.07em] mb-1" style={{ color: 'var(--ink-soft)' }}>Example</span>
+                            <span style={{ color: 'var(--text-primary)' }}>{currentCard.resolved_example}</span>
+                          </div>
+                        )}
+                        {currentCard.situation && (
+                          <div className="mt-2 rounded-xl px-4 py-3 text-sm leading-[1.55]" style={{ background: 'rgba(255,255,255,0.7)', border: '1px solid var(--line-soft)' }}>
+                            <span className="block text-[11px] font-bold uppercase tracking-[0.07em] mb-1" style={{ color: 'var(--ink-soft)' }}>Situation</span>
+                            <span style={{ color: 'var(--text-primary)' }}>{currentCard.situation}</span>
+                          </div>
+                        )}
+                        {currentCard.use_the_card_to_ask && (
+                          <div className="mt-2 rounded-xl px-4 py-3 text-sm leading-[1.55]" style={{ background: 'rgba(255,255,255,0.7)', border: '1px solid var(--line-soft)' }}>
+                            <span className="block text-[11px] font-bold uppercase tracking-[0.07em] mb-1" style={{ color: 'var(--ink-soft)' }}>Use this card to ask</span>
+                            <span style={{ color: 'var(--text-primary)' }}>{currentCard.use_the_card_to_ask}</span>
+                          </div>
+                        )}
+                        {currentCard.possible_outcomes && (
+                          <div className="mt-2 rounded-xl px-4 py-3 text-sm leading-[1.55]" style={{ background: 'rgba(255,255,255,0.7)', border: '1px solid var(--line-soft)' }}>
+                            <span className="block text-[11px] font-bold uppercase tracking-[0.07em] mb-1" style={{ color: 'var(--ink-soft)' }}>Possible outcomes</span>
+                            <span style={{ color: 'var(--text-primary)' }}>{currentCard.possible_outcomes}</span>
+                          </div>
+                        )}
+
                       </div>
 
                       <div className="mt-2 flex items-center justify-between gap-4 border-t pt-4" style={{ borderColor: 'var(--line)' }}>
@@ -890,22 +931,34 @@ export default function CardsPage() {
                       <p className="text-sm font-semibold" style={{ color: 'var(--ink-soft)' }}>
                         {t('rate')}
                       </p>
-                      <RatingPill
-                        active={currentRating === 'like'}
-                        disabled={submitting}
-                        label={t('useful')}
-                        icon={<ThumbsUp size={22} strokeWidth={2.5} />}
-                        activeColor="#10b981"
-                        onClick={() => handleRatingChange('like')}
-                      />
-                      <RatingPill
-                        active={currentRating === 'dislike'}
-                        disabled={submitting}
-                        label={t('not_useful')}
-                        icon={<ThumbsDown size={22} strokeWidth={2.5} />}
-                        activeColor="#ef4444"
-                        onClick={() => handleRatingChange('dislike')}
-                      />
+                      <motion.div
+                        animate={ratingPulse && currentRating === 'none' ? { scale: [1, 1.06, 1], boxShadow: ['0 0 0 0 rgba(16,185,129,0)', '0 0 0 8px rgba(16,185,129,0.20)', '0 0 0 0 rgba(16,185,129,0)'] } : {}}
+                        transition={{ duration: 0.8 }}
+                        className="rounded-full"
+                      >
+                        <RatingPill
+                          active={currentRating === 'like'}
+                          disabled={submitting}
+                          label={t('useful')}
+                          icon={<ThumbsUp size={22} strokeWidth={2.5} />}
+                          activeColor="#10b981"
+                          onClick={() => handleRatingChange('like')}
+                        />
+                      </motion.div>
+                      <motion.div
+                        animate={ratingPulse && currentRating === 'none' ? { scale: [1, 1.06, 1], boxShadow: ['0 0 0 0 rgba(239,68,68,0)', '0 0 0 8px rgba(239,68,68,0.20)', '0 0 0 0 rgba(239,68,68,0)'] } : {}}
+                        transition={{ duration: 0.8, delay: 0.1 }}
+                        className="rounded-full"
+                      >
+                        <RatingPill
+                          active={currentRating === 'dislike'}
+                          disabled={submitting}
+                          label={t('not_useful')}
+                          icon={<ThumbsDown size={22} strokeWidth={2.5} />}
+                          activeColor="#ef4444"
+                          onClick={() => handleRatingChange('dislike')}
+                        />
+                      </motion.div>
                     </div>
                   </div>
 

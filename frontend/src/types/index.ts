@@ -21,6 +21,13 @@ export interface Card {
   order_in_phase: number
   fos_type: string | null
   strategy?: string
+  // Rich content fields (Phase 10)
+  context?: string | null
+  example?: Record<string, string> | null
+  situation?: string | null
+  use_the_card_to_ask?: string | null
+  possible_outcomes?: string | null
+  resolved_example?: string | null
 }
 
 export interface CardsGroupedByPhase {

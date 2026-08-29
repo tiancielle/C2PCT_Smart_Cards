@@ -168,9 +168,17 @@ def get_cards(db: DbDep, discipline: str | None = None) -> CardsGroupedByPhase:
 
     for card in selected_cards:
         card_out = CardOut.model_validate(card)
+        # Resolve the best example for the current discipline
+        if card.example:
+            card_out.resolved_example = (
+                card.example.get(db_fos_type)
+                or card.example.get("generalized")
+                or next(iter(card.example.values()), None)
+            )
         phase_list = phase_map.get(card.phase)
         if phase_list is not None:
             phase_list.append(card_out)
+
 
     # Sort by order_in_phase
     for cards_list in phase_map.values():
