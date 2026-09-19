@@ -64,7 +64,7 @@ class Settings(BaseSettings):
 
     # Staging: Groq (cloud, free tier, very fast)
     GROQ_API_KEY: str = ""
-    GROQ_MODEL: str = "gemma2-9b-it"
+    GROQ_MODEL: str = "openai/gpt-oss-120b"  # Works with SystemMessage-only calls on this key
 
     # Production: Google Gemini (cloud, paid)
     GOOGLE_API_KEY: str = ""

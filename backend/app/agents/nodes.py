@@ -56,6 +56,10 @@ async def generate_facilitator_message(current_phase: str) -> str:
     """Generate a welcoming message for a new phase."""
     llm = get_llm()
     if llm is None:
+        logger.warning(
+            "generate_facilitator_message: LLM is None (check APP_ENV and API keys). "
+            "Returning static fallback."
+        )
         return f"Bienvenue dans la phase : {PHASE_LABELS_EN.get(current_phase, current_phase)}. Concentrez-vous sur les objectifs de cette étape."
 
     phase_label = PHASE_LABELS_EN.get(current_phase, current_phase)
@@ -63,10 +67,15 @@ async def generate_facilitator_message(current_phase: str) -> str:
 
     try:
         response = await llm.ainvoke([SystemMessage(content=system_prompt)])
+        logger.info(f"Facilitator LLM call succeeded for phase={current_phase}, length={len(response.content)}")
         return response.content
     except Exception as e:
-        logger.error(f"Facilitator node error: {e}")
-        return "Prenez un instant pour lire les objectifs de cette nouvelle phase."
+        logger.error(
+            f"Facilitator LLM call FAILED for phase={current_phase}: "
+            f"{type(e).__name__}: {e}",
+            exc_info=True,
+        )
+        raise RuntimeError(f"LLM call failed in generate_facilitator_message: {e}") from e
 
 
 # ─── Coach & Creativity: Multi-turn Socratic conversation  ─────────────────────
@@ -116,6 +125,10 @@ async def start_agent_conversation(
     # 3. Call LLM
     llm = get_llm()
     if llm is None:
+        logger.warning(
+            f"start_agent_conversation: LLM is None (APP_ENV={_get_app_env()}, "
+            "check API keys). Returning static fallback."
+        )
         fallback = (
             f"Pour bien utiliser la stratégie **{context.get('strategy_name', '')}**, "
             "à quelle partie du problème pourriez-vous l'appliquer en premier ?"
@@ -128,9 +141,18 @@ async def start_agent_conversation(
     try:
         response = await llm.ainvoke([SystemMessage(content=system_prompt)])
         first_question = response.content
+        logger.info(
+            f"start_agent_conversation LLM call succeeded: "
+            f"agent_type={agent_type}, phase={c2pct_phase}, length={len(first_question)}"
+        )
     except Exception as e:
-        logger.error(f"start_agent_conversation error: {e}")
-        first_question = "Qu'est-ce qui vous semble le plus difficile dans cette étape pour le moment ?"
+        logger.error(
+            f"start_agent_conversation LLM call FAILED — "
+            f"agent_type={agent_type}, phase={c2pct_phase}: "
+            f"{type(e).__name__}: {e}",
+            exc_info=True,
+        )
+        raise RuntimeError(f"LLM call failed in start_agent_conversation: {e}") from e
 
     # 4. Save the first question
     _save_message(db, conv.id, "assistant", first_question)
@@ -179,6 +201,10 @@ async def continue_agent_conversation(
     # 5. Call LLM
     llm = get_llm()
     if llm is None:
+        logger.warning(
+            f"continue_agent_conversation: LLM is None (APP_ENV={_get_app_env()}, "
+            "check API keys). Returning static fallback."
+        )
         fallback = "Pouvez-vous développer cette idée un peu plus ?"
         _save_message(db, conversation_id, "assistant", fallback)
         return fallback
@@ -186,9 +212,18 @@ async def continue_agent_conversation(
     try:
         response = await llm.ainvoke([SystemMessage(content=system_prompt)])
         next_question = response.content
+        logger.info(
+            f"continue_agent_conversation LLM call succeeded: "
+            f"conversation_id={conversation_id}, length={len(next_question)}"
+        )
     except Exception as e:
-        logger.error(f"continue_agent_conversation error: {e}")
-        next_question = "Intéressant ! Et si vous abordez cela sous un angle différent, que se passerait-il ?"
+        logger.error(
+            f"continue_agent_conversation LLM call FAILED — "
+            f"conversation_id={conversation_id}: "
+            f"{type(e).__name__}: {e}",
+            exc_info=True,
+        )
+        raise RuntimeError(f"LLM call failed in continue_agent_conversation: {e}") from e
 
     # 6. Save agent question
     _save_message(db, conversation_id, "assistant", next_question)
@@ -203,3 +238,14 @@ def conclude_agent_conversation(db: DBSession, conversation_id: uuid.UUID) -> No
 
     conv.concluded_at = datetime.now(timezone.utc)
     db.commit()
+
+
+# ─── Private helpers ──────────────────────────────────────────────────────────
+
+def _get_app_env() -> str:
+    """Return the current APP_ENV for logging (avoids circular imports)."""
+    try:
+        from app.core.config import settings
+        return settings.APP_ENV
+    except Exception:
+        return "unknown"

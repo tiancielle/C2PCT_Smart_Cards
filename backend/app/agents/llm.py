@@ -86,23 +86,33 @@ def _get_gemini() -> BaseChatModel | None:
 
 def _get_groq() -> BaseChatModel | None:
     """Groq cloud inference — used in staging (free tier, very fast)."""
-    if not settings.GROQ_API_KEY or settings.GROQ_API_KEY == "your-groq-api-key-here":
+    key = settings.GROQ_API_KEY
+
+    if not key or key == "your-groq-api-key-here":
         logger.warning(
-            "GROQ_API_KEY is not configured. Falling back to Ollama. "
-            "Get a free key at https://console.groq.com and set it in .env."
+            "GROQ_API_KEY is not configured or is a placeholder. "
+            "Falling back to Ollama. "
+            "Get a free key at https://console.groq.com and set GROQ_API_KEY in .env."
         )
         return _get_ollama()
+
+    # Log key prefix for quick diagnostics (never log full keys)
+    key_preview = key[:8] + "..." if len(key) > 8 else "(short key?)"
+    logger.info(f"GROQ_API_KEY detected (prefix: {key_preview}), model={settings.GROQ_MODEL}")
 
     try:
         from langchain_groq import ChatGroq
 
         llm = ChatGroq(
             model=settings.GROQ_MODEL,
-            api_key=settings.GROQ_API_KEY,
+            api_key=key,
             temperature=settings.LLM_TEMPERATURE,
         )
         logger.info(f"LLM initialized: Groq ({settings.GROQ_MODEL})")
         return llm
     except Exception as e:
-        logger.error(f"Failed to initialize Groq LLM: {e}")
+        logger.error(
+            f"Failed to initialize Groq LLM: {type(e).__name__}: {e}",
+            exc_info=True,
+        )
         return None
