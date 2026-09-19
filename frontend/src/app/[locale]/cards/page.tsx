@@ -10,7 +10,8 @@ import { useAuthStore } from '@/store/useAuthStore'
 import FacilitatorModal from '@/components/chat/FacilitatorModal'
 import CoachMenu from '@/components/chat/CoachMenu'
 import AgentResponseDrawer, { AgentRoleType } from '@/components/chat/AgentResponseDrawer'
-import { Lightbulb, Brain, ThumbsUp, ThumbsDown, Mic, Square } from 'lucide-react'
+import IntroGuideModal from '@/components/chat/IntroGuideModal'
+import { Lightbulb, Brain, ThumbsUp, ThumbsDown, Mic, Square, BookOpen } from 'lucide-react'
 import { RatingPill } from '@/components/RatingPill'
 import {
   PHASE_DECK_INFO,
@@ -49,6 +50,8 @@ export default function CardsPage() {
     currentQuestions,
     preConfidence,
     isCompleted,
+    introGuideShown,
+    markIntroGuideShown,
     setCards,
     setCurrentPhase,
     setCurrentRating,
@@ -89,6 +92,11 @@ export default function CardsPage() {
   const [customQuestion, setCustomQuestion] = useState('')
   const [isHydrated, setIsHydrated] = useState(false)
   const [ratingPulse, setRatingPulse] = useState(false)
+  // Intro guide
+  const [isFullIntroOpen, setIsFullIntroOpen] = useState(false)
+  const [isPhaseGuideOpen, setIsPhaseGuideOpen] = useState(false)
+  // Track which phase the guide was last shown for (to avoid repeating)
+  const lastGuidePhaseRef = useRef<string | null>(null)
 
   // ── Persistent input map state per card ────────────────────────────────────
   const [cardInputs, setCardInputs] = useState<
@@ -136,10 +144,27 @@ export default function CardsPage() {
     }
   }, [sessionId, isCompleted, router, locale])
 
-  // Trigger Facilitator on phase change
+  // Show full intro guide when cards load for the first time
+  useEffect(() => {
+    if (!isHydrated || !cards || introGuideShown) return
+    setIsFullIntroOpen(true)
+  }, [isHydrated, cards, introGuideShown])
+
+  // Show per-phase guide on phase change (after full intro has been shown)
   useEffect(() => {
     if (!isHydrated || !sessionId || !currentPhase) return
     if (showPreEval || showPhaseEval) return
+    if (!introGuideShown) return // full intro hasn't been dismissed yet
+    if (lastGuidePhaseRef.current === currentPhase) return // already shown for this phase
+    lastGuidePhaseRef.current = currentPhase
+    setIsPhaseGuideOpen(true)
+  }, [currentPhase, isHydrated, sessionId, showPreEval, showPhaseEval, introGuideShown])
+
+  // Trigger Facilitator on phase change (after phase guide is closed)
+  useEffect(() => {
+    if (!isHydrated || !sessionId || !currentPhase) return
+    if (showPreEval || showPhaseEval) return
+    if (isPhaseGuideOpen) return
 
     async function triggerFacilitator() {
       setAgentLoading(true)
@@ -159,7 +184,7 @@ export default function CardsPage() {
       }
     }
     triggerFacilitator()
-  }, [currentPhase, isHydrated, sessionId, showPreEval, showPhaseEval, t])
+  }, [currentPhase, isHydrated, sessionId, showPreEval, showPhaseEval, isPhaseGuideOpen, t])
 
   useEffect(() => {
     if (!cards) {
@@ -665,12 +690,22 @@ export default function CardsPage() {
                 </>
               )}
             </button>
+            <button
+              onClick={() => setIsPhaseGuideOpen(true)}
+              className="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-[var(--ink)] hover:text-[var(--cream)]"
+              style={{ background: 'var(--paper)', color: 'var(--ink-soft)', borderColor: 'var(--line)' }}
+              title="Open phase guide"
+            >
+              <BookOpen size={13} />
+              <span className="hidden sm:inline">Guide</span>
+            </button>
             <span className="rounded-full border px-3 py-1.5 text-xs font-semibold" style={{ background: 'var(--paper)', color: 'var(--ink-soft)', borderColor: 'var(--line)' }}>
               {tNav(userInteractions.length === 1 ? 'interactions' : 'interactions_plural', { count: userInteractions.length })}
             </span>
           </div>
         </div>
       </header>
+
 
       {/* ── Main Application Render ────────────────────────────────────────── */}
           {/* C2PCT Phase Progress Bar */}
@@ -1064,6 +1099,26 @@ export default function CardsPage() {
         initialMessage={initialAgentMessage}
         conversationId={conversationId}
         token={token ?? ''}
+      />
+
+      {/* Full intro guide — shown once at session start */}
+      <IntroGuideModal
+        mode="full-intro"
+        isOpen={isFullIntroOpen}
+        onClose={() => {
+          setIsFullIntroOpen(false)
+          markIntroGuideShown()
+          // Immediately show the first phase guide
+          lastGuidePhaseRef.current = null
+        }}
+      />
+
+      {/* Per-phase guide — shown at each new phase */}
+      <IntroGuideModal
+        mode="phase-intro"
+        phase={currentPhase}
+        isOpen={isPhaseGuideOpen}
+        onClose={() => setIsPhaseGuideOpen(false)}
       />
     </div>
   )

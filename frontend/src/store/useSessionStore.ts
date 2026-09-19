@@ -101,6 +101,10 @@ interface SessionState {
   postSatisfaction: number | null
   postCognitiveLoad: number | null
 
+  // Intro guide
+  introGuideShown: boolean
+  markIntroGuideShown: () => void
+
   // Actions
   setSession: (id: string) => void
   setCards: (cards: CardsGroupedByPhase) => void
@@ -217,6 +221,8 @@ export const useSessionStore = create<SessionState>()(
       postConfidence: null,
       postSatisfaction: null,
       postCognitiveLoad: null,
+      // Intro guide
+      introGuideShown: false,
 
       // ── Setters ───────────────────────────────────────────────────────────
       setSession: (id) => set({ sessionId: id }),
@@ -371,6 +377,8 @@ export const useSessionStore = create<SessionState>()(
       },
 
       // ── Reset ─────────────────────────────────────────────────────────────
+      markIntroGuideShown: () => set({ introGuideShown: true }),
+
       reset: () =>
         set({
           sessionId: null,
@@ -388,6 +396,7 @@ export const useSessionStore = create<SessionState>()(
           postConfidence: null,
           postSatisfaction: null,
           postCognitiveLoad: null,
+          introGuideShown: false,
         }),
     }),
     {
