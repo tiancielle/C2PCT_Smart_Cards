@@ -97,6 +97,7 @@ class CardPhase(str, enum.Enum):
 class UserRole(str, enum.Enum):
     """User roles for access control."""
     PARTICIPANT = "participant"
+    TEACHER = "teacher"
     ADMIN = "admin"
 
 
@@ -263,7 +264,7 @@ class User(Base):
         String(32),
         nullable=False,
         default=UserRole.PARTICIPANT.value,
-        comment="Access role: 'participant' or 'admin'.",
+        comment="Access role: 'participant', 'teacher', or 'admin'.",
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -278,6 +279,19 @@ class User(Base):
     )
     workshops_joined: Mapped[list["WorkshopParticipant"]] = relationship(
         "WorkshopParticipant", back_populates="user", cascade="all, delete-orphan"
+    )
+    # Teacher ↔ Student links
+    students_taught: Mapped[list["TeacherStudent"]] = relationship(
+        "TeacherStudent",
+        foreign_keys="TeacherStudent.teacher_id",
+        back_populates="teacher",
+        cascade="all, delete-orphan",
+    )
+    teachers: Mapped[list["TeacherStudent"]] = relationship(
+        "TeacherStudent",
+        foreign_keys="TeacherStudent.student_id",
+        back_populates="student",
+        cascade="all, delete-orphan",
     )
 
     def __repr__(self) -> str:
@@ -802,3 +816,48 @@ class AgentMessage(Base):
 
     def __repr__(self) -> str:
         return f"<AgentMessage id={self.id} role={self.role}>"
+
+
+# ─── TeacherStudent Junction Table ───────────────────────────────────────────
+
+class TeacherStudent(Base):
+    """
+    Links a teacher (User with role='teacher') to the students they supervise.
+    Used to scope the teacher dashboard: teachers see ONLY their students' data.
+    """
+
+    __tablename__ = "teacher_students"
+
+    teacher_id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+        comment="The teacher user.",
+    )
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+        comment="The student user.",
+    )
+    linked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        comment="When the teacher–student link was created.",
+    )
+
+    # ── Relationships ─────────────────────────────────────────────────────────
+    teacher: Mapped["User"] = relationship(
+        "User",
+        foreign_keys=[teacher_id],
+        back_populates="students_taught",
+    )
+    student: Mapped["User"] = relationship(
+        "User",
+        foreign_keys=[student_id],
+        back_populates="teachers",
+    )
+
+    def __repr__(self) -> str:
+        return f"<TeacherStudent teacher={self.teacher_id} student={self.student_id}>"

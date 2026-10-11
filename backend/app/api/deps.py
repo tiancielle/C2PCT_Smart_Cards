@@ -71,6 +71,17 @@ def require_admin(current_user: Annotated[User, Depends(get_current_user)]) -> U
     return current_user
 
 
+def require_admin_or_teacher(current_user: Annotated[User, Depends(get_current_user)]) -> User:
+    """Allow access for both admins and teachers. Routes using this dep must scope data accordingly."""
+    if current_user.role not in ("admin", "teacher"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin or Teacher access required.",
+        )
+    return current_user
+
+
 # Convenience type aliases for route signatures
 CurrentUser = Annotated[User, Depends(get_current_user)]
 AdminUser = Annotated[User, Depends(require_admin)]
+TeacherOrAdminUser = Annotated[User, Depends(require_admin_or_teacher)]

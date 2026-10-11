@@ -47,6 +47,8 @@ from app.api.admin_router import router as admin_router
 app.include_router(admin_router)
 from app.api.workshop_router import router as workshop_router
 app.include_router(workshop_router, prefix="/api")
+from app.api.teacher_router import router as teacher_router
+app.include_router(teacher_router)   # /api/teacher/*
 
 @app.get("/health", tags=["Health"])
 async def health_check() -> dict[str, str]:

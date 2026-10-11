@@ -126,6 +126,7 @@ def _make_interaction(card_id: str) -> dict:
         "action_taken": "next_step",
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "time_spent_seconds": 30,
+        "question_text": "Sample question text for testing",
     }
 
 
@@ -217,31 +218,25 @@ class TestCompleteSession:
 # POST /api/sessions/{session_id}/coach
 # ═══════════════════════════════════════════════════════════════════════════════
 
-class TestCoachAPI:
+class TestAgentAPI:
 
     def _create_session(self, client: TestClient) -> str:
         return client.post("/api/sessions").json()["session_id"]
 
-    def test_coach_returns_200_and_feedback(self, client: TestClient, seeded_cards) -> None:
-        """Happy path: submitting an interaction to coach should return AI feedback."""
+    def test_facilitator_returns_200_and_message(self, client: TestClient) -> None:
+        """Submitting current_phase to facilitator returns 200 and a generated message."""
         session_id = self._create_session(client)
-        card_id = str(seeded_cards[0].id)
-        
-        interaction = _make_interaction(card_id)
-        interaction["user_answer"] = "This is a detailed answer over ten words to test the AI feedback."
-        
-        payload = {"interaction": interaction}
-        response = client.post(f"/api/sessions/{session_id}/coach", json=payload)
-        
+        payload = {"current_phase": "understand"}
+        response = client.post(f"/api/sessions/{session_id}/agent/facilitator", json=payload)
         assert response.status_code == 200
         body = response.json()
-        assert "ai_feedback" in body
-        assert type(body["ai_feedback"]) == str
-        assert len(body["ai_feedback"]) > 0
+        assert "message" in body
+        assert isinstance(body["message"], str)
+        assert len(body["message"]) > 0
 
-    def test_coach_404_unknown_id(self, client: TestClient) -> None:
+    def test_facilitator_404_unknown_id(self, client: TestClient) -> None:
         fake_id = str(uuid.uuid4())
-        payload = {"interaction": _make_interaction(str(uuid.uuid4()))}
-        response = client.post(f"/api/sessions/{fake_id}/coach", json=payload)
+        payload = {"current_phase": "understand"}
+        response = client.post(f"/api/sessions/{fake_id}/agent/facilitator", json=payload)
         assert response.status_code == 404
 

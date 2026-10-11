@@ -14,7 +14,7 @@ export interface TokenResponse {
 export interface UserProfile {
   id: string
   email: string
-  role: 'participant' | 'admin'
+  role: 'participant' | 'teacher' | 'admin'
   discipline: string | null
   niveau_etude: string | null
   experience_ia: string | null

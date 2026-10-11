@@ -157,13 +157,13 @@ export default function DashboardPage() {
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{user.role}</p>
           </div>
 
-          {user.role === 'admin' && (
+          {(user.role === 'admin' || user.role === 'teacher') && (
             <button
               onClick={() => router.push(`/${locale}/admin`)}
               className="text-sm px-4 py-2 rounded-xl transition-all shadow-md font-semibold text-white"
-              style={{ background: 'linear-gradient(135deg, #10b981, #059669)' }}
+              style={{ background: user.role === 'teacher' ? 'linear-gradient(135deg, #059669, #047857)' : 'linear-gradient(135deg, #10b981, #059669)' }}
             >
-              {t('admin_dashboard')}
+              {user.role === 'teacher' ? 'My Dashboard' : t('admin_dashboard')}
             </button>
           )}
 
