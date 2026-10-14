@@ -199,13 +199,14 @@ export default function GroupPage() {
   // ── 2. Load cards ────────────────────────────────────────────────────────────
   useEffect(() => {
     if (!cards) {
-      fetchCards(user?.discipline || undefined)
+      // One shared deck for the whole group (discipline decks would show members different cards)
+      fetchCards()
         .then(c => { setCards(c); setLoadingCards(false) })
         .catch(() => setLoadingCards(false))
     } else {
       setLoadingCards(false)
     }
-  }, [cards, setCards, user?.discipline])
+  }, [cards, setCards])
 
   // ── 3. Auto-scroll chat ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -223,6 +224,13 @@ export default function GroupPage() {
   const phaseIndex = getCurrentPhaseIndex()
   const cfg = PHASE_CONFIG[currentPhase]
   const isAdmin = !!workshopAdminId && !!user && workshopAdminId === user.id
+
+  // The host's card is the one the group answers; the server saves it with the group's answer
+  useEffect(() => {
+    if (isAdmin && isConnected && currentCard) {
+      sendMessage('set_card', { card_id: currentCard.id, question_text: currentCard.question_text, phase: currentCard.phase })
+    }
+  }, [isAdmin, isConnected, currentCard, sendMessage])
   const isFormValid = currentAnswer.trim() !== '' && currentRating !== 'none'
 
   // Report progress whenever phase or card index changes

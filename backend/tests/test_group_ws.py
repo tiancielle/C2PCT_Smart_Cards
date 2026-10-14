@@ -191,3 +191,20 @@ def test_finishing_the_last_phase_closes_the_session(client, room, db, monkeypat
             break
         __import__("time").sleep(0.05)
     assert room["s"] not in group_state_store._local  # finished + empty → freed
+
+
+def test_group_card_and_answer_are_saved(client, room, db):
+    ws_t, t, _ = _connect(client, room, "t")
+    t.send_json({"action": "set_card", "card_id": "c-1", "question_text": "What is the problem?", "phase": "understand"})
+    t.send_json({"action": "update_answer", "answer": "Traffic jams"})
+    _until(t, "update_answer")
+    t.send_json({"action": "draw_card"})
+    _until(t, "draw_card")
+    _state_where(t, lambda s: s["phase_card_indices"]["understand"] == 1)
+    ws_t.__exit__(None, None, None)
+
+    db.expire_all()
+    saved = [i for i in db.get(Session, __import__("uuid").UUID(room["s"])).card_sequence if i.get("type") == "group_card"]
+    assert len(saved) == 1
+    assert (saved[0]["card_id"], saved[0]["question_text"], saved[0]["answer"], saved[0]["outcome"]) == (
+        "c-1", "What is the problem?", "Traffic jams", "new_card")

@@ -270,6 +270,8 @@ def complete_session(
         # Each save replaces that member's previous one. The live session (ws_router) marks
         # the session completed and runs the Observer when the group actually finishes.
         uid = str(current_user.id)
+        # Row lock: the live session appends group cards to the same column concurrently
+        session = db.get(Session, session.id, with_for_update=True, populate_existing=True)
         sequence = [item for item in (session.card_sequence or []) if item.get("user_id") != uid]
         sequence += [{**i.model_dump(mode="json"), "user_id": uid} for i in payload.interactions]
         session.card_sequence = sequence

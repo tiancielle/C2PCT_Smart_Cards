@@ -8,8 +8,8 @@ import pandas as pd
 from app.api.deps import AdminUser, DbDep
 from app.core.security import get_password_hash
 from app.db.crud_auth import get_user_by_email, get_user_by_id
-from app.db.models import Session, User, SessionParticipants, CognitiveEvent, TeacherStudent
-from app.api.teacher_router import interaction_owner
+from app.db.models import Session, User, CognitiveEvent, TeacherStudent
+from app.api.export import build_export_dataframe
 from app.schemas.admin import OverviewStatsResponse, AdminUserCreate, AdminUserUpdate, AdminUserOut
 
 router = APIRouter(prefix="/api/admin", tags=["Admin"])
@@ -79,6 +79,7 @@ def get_overview_stats(admin: AdminUser, db: DbDep):
     for s in completed_sessions:
         if not s.card_sequence: continue
         for inter in s.card_sequence:
+            if inter.get("type"): continue  # phase_evaluation / group_card are not answers
             phase = inter.get("phase")
             if not phase: continue
             
@@ -135,96 +136,9 @@ def get_overview_stats(admin: AdminUser, db: DbDep):
         cognitive_insights=insights
     )
 
-def _build_export_dataframe(db: DbDep) -> pd.DataFrame:
-    """
-    Flatten card_sequence JSONB into rows.
-    - question_text is read from JSONB if present (new sessions).
-    - Falls back to a DB card lookup for old sessions that predate the schema change.
-    - user columns are enriched from the User table.
-    """
-    from app.db.models import Card
-
-    # Pre-load all cards into a lookup map: card_id (str) → question_text + phase
-    all_cards = db.scalars(select(Card)).all()
-    card_map: dict[str, dict] = {
-        str(c.id): {
-            "question_text": c.question_text,
-            "phase": c.phase,
-        }
-        for c in all_cards
-    }
-
-    # Pre-load users into a lookup map: user_id (str) → profile fields
-    all_users = db.scalars(select(User)).all()
-    user_map: dict[str, dict] = {
-        str(u.id): {
-            "user_email": u.email,
-            "user_discipline": u.discipline,
-            "user_niveau_etude": u.niveau_etude,
-            "user_pays": u.pays,
-        }
-        for u in all_users
-    }
-
-    sessions = db.scalars(select(Session).where(Session.completed_at.is_not(None))).all()
-
-    rows = []
-    for s in sessions:
-        interactions = s.card_sequence or []
-
-        for i, inter in enumerate(interactions):
-            # Skip phase_evaluation meta-entries
-            if inter.get("type") == "phase_evaluation":
-                continue
-            user_id_str = interaction_owner(s, inter)
-            user_info = user_map.get(user_id_str, {}) if user_id_str else {}
-
-            card_id = str(inter.get("card_id", "")) if inter.get("card_id") else ""
-
-            # Hybrid: try JSONB first, fall back to DB lookup
-            question_text = inter.get("question_text", "") or ""
-            card_phase = inter.get("phase", "")
-            if not question_text and card_id:
-                db_card = card_map.get(card_id, {})
-                question_text = db_card.get("question_text", "")
-                if not card_phase:
-                    card_phase = db_card.get("phase", "")
-
-            row = {
-                # ── Session metadata ──────────────────────────────────────────
-                "session_id": str(s.id),
-                "mode": s.mode,
-                "created_at": s.created_at.replace(tzinfo=None) if s.created_at else None,
-                "completed_at": s.completed_at.replace(tzinfo=None) if s.completed_at else None,
-                "pre_confidence": s.pre_confidence,
-                "post_confidence": s.post_confidence,
-                # ── User info ─────────────────────────────────────────────────
-                "user_id": user_id_str or "anonymous",
-                "user_email": user_info.get("user_email", ""),
-                "user_discipline": user_info.get("user_discipline", ""),
-                "user_niveau_etude": user_info.get("user_niveau_etude", ""),
-                "user_pays": user_info.get("user_pays", ""),
-                # ── Card content ──────────────────────────────────────────────
-                "interaction_index": i,
-                "card_id": card_id,
-                "card_phase": card_phase,
-                "card_question_text": question_text,
-                # ── Interaction data ──────────────────────────────────────────
-                "rating": inter.get("rating"),
-                "action_taken": inter.get("action_taken"),
-                "time_spent_seconds": inter.get("time_spent_seconds"),
-                "user_answer": inter.get("user_answer"),
-                "user_questions": inter.get("user_questions"),
-            }
-            rows.append(row)
-
-    return pd.DataFrame(rows)
-
-
-
 @router.get("/export/csv")
 def export_csv(admin: AdminUser, db: DbDep):
-    df = _build_export_dataframe(db)
+    df = build_export_dataframe(db)
     csv_data = df.to_csv(index=False)
     
     return Response(
@@ -235,7 +149,7 @@ def export_csv(admin: AdminUser, db: DbDep):
 
 @router.get("/export/excel")
 def export_excel(admin: AdminUser, db: DbDep):
-    df = _build_export_dataframe(db)
+    df = build_export_dataframe(db)
     
     output = io.BytesIO()
     with pd.ExcelWriter(output, engine='openpyxl') as writer:

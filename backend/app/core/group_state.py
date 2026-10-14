@@ -40,6 +40,7 @@ def new_state() -> dict:
         "votes": {},                   # user id → accept | reject
         "online": {},                  # user id → open connection count
         "completed": False,
+        "current_card": None,          # {card_id, question_text, phase}, reported by the host
         "chat": [],
         "history": [],                 # group answer per card, for the AI summary
     }
@@ -91,13 +92,20 @@ group_state_store = GroupStateStore()
 
 # ─── State transitions ────────────────────────────────────────────────────────
 
-def _record_card(state: dict) -> None:
+def _record_card(state: dict, outcome: str) -> None:
+    """Close the current card. The entry is also saved to the session as a 'group_card' row."""
     phase = state["current_phase"]
+    card = state.get("current_card") or {}
     state["history"].append({
+        "type": "group_card",
         "phase": phase,
         "card_index": state["phase_card_indices"].get(phase, 0),
+        "card_id": card.get("card_id") if card.get("phase") == phase else None,
+        "question_text": card.get("question_text") if card.get("phase") == phase else None,
         "answer": state["shared_answer"],
         "justification": state["justification"],
+        "outcome": outcome,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     })
 
 
@@ -106,14 +114,15 @@ def _reset_card(state: dict) -> None:
 
 
 def draw_card(state: dict) -> None:
-    _record_card(state)
+    _record_card(state, "new_card")
     phase = state["current_phase"]
     state["phase_card_indices"][phase] = state["phase_card_indices"].get(phase, 0) + 1
     _reset_card(state)
 
 
-def next_phase(state: dict) -> None:
-    _record_card(state)
+def next_phase(state: dict, outcome: str) -> None:
+    """outcome: vote_accepted | forced_by_teacher | ended_by_host — exported per group card."""
+    _record_card(state, outcome)
     idx = PHASE_ORDER.index(state["current_phase"])
     if idx == len(PHASE_ORDER) - 1:
         state["completed"] = True
@@ -148,7 +157,7 @@ def resolve_votes(state: dict) -> str | None:
     if not voters or any(v not in state["votes"] for v in voters):
         return None
     if all(state["votes"][v] == "accept" for v in voters):
-        next_phase(state)
+        next_phase(state, "vote_accepted")
         return "accepted"
     state.update(stage="justifying", votes={})
     return "rejected"

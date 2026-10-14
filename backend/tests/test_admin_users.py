@@ -266,20 +266,20 @@ class TestTeacherInvites:
         db.commit()
         return teacher, student, _auth(client, teacher.email), _auth(client, student.email)
 
-    def test_invite_is_pending_and_hides_data_until_accepted(self, client: TestClient, db: DBSession) -> None:
+    def test_invite_flow(self, client: TestClient, db: DBSession) -> None:
         teacher, student, th, sh = self._setup(client, db)
 
         res = client.post("/api/teacher/students", headers=th, json={"email": student.email})
         assert res.status_code == 201 and res.json()["status"] == "pending"
         assert client.post("/api/teacher/students", headers=th, json={"email": student.email}).status_code == 409
-        assert client.get("/api/teacher/stats/overview", headers=th).json()["total_sessions"] == 0
 
         mine = client.get("/api/teacher/my-teachers", headers=sh).json()
         assert [(m["teacher_email"], m["status"]) for m in mine] == [(teacher.email, "pending")]
 
         assert client.post(f"/api/teacher/my-teachers/{teacher.id}/accept", headers=sh).status_code == 204
         assert client.get("/api/teacher/students", headers=th).json()[0]["status"] == "accepted"
-        assert client.get("/api/teacher/stats/overview", headers=th).json()["total_sessions"] == 1
+        # Teachers only see sessions run in their own workshops, never a student's personal ones
+        assert client.get("/api/teacher/stats/overview", headers=th).json()["total_sessions"] == 0
 
     def test_reject_removes_invite(self, client: TestClient, db: DBSession) -> None:
         teacher, student, th, sh = self._setup(client, db)

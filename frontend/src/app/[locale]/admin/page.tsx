@@ -287,7 +287,7 @@ export default function AdminDashboardPage() {
               {isTeacher ? 'Teacher Dashboard' : t('title')}
             </h1>
             <p style={{ color: 'var(--text-secondary)' }}>
-              {isTeacher ? 'Your students\' session data — scoped to your roster' : t('subtitle')}
+              {isTeacher ? 'Session data from the workshops you run' : t('subtitle')}
             </p>
           </div>
 
@@ -482,7 +482,7 @@ export default function AdminDashboardPage() {
                   Invite a Student by Email
                 </h2>
                 <p className="text-sm mb-4" style={{ color: 'var(--text-muted)' }}>
-                  The student must already have a registered account. They get an invitation on their dashboard, and their session data appears here once they accept.
+                  The student must already have a registered account. They get an invitation on their dashboard; once they accept, you can invite them to your workshops.
                 </p>
                 <form onSubmit={handleAddStudent} className="flex gap-3">
                   <input

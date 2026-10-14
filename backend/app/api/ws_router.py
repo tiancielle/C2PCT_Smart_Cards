@@ -105,6 +105,27 @@ def _mark_completed(session_id: str) -> None:
         db.close()
 
 
+def _persist_group_card(session_id: str, entry: dict) -> None:
+    db = get_session_local()()
+    try:
+        # Row lock: members save to the same JSON column concurrently (router.complete_session)
+        session = db.get(Session, uuid.UUID(session_id), with_for_update=True)
+        if session:
+            session.card_sequence = list(session.card_sequence or []) + [entry]
+            db.commit()
+    finally:
+        db.close()
+
+
+async def _after_transition(session_id: str) -> None:
+    """A card was closed: save the group's answer, and close the session if that was the end."""
+    state = await group_state_store.get(session_id)
+    if state["history"]:
+        await anyio.to_thread.run_sync(_persist_group_card, session_id, state["history"][-1])
+    if state["completed"]:
+        await _finish_session(session_id)
+
+
 async def _finish_session(session_id: str) -> None:
     """The group finished: close the session, then analyse everyone's answers once."""
     from app.agents.observer import run_observer_in_background
@@ -184,8 +205,7 @@ async def _run_session(websocket: WebSocket, workshop_id: str, session_id: str, 
 async def _after_vote(session_id: str, result: str | None) -> None:
     if result == "accepted":
         await ws_manager.broadcast(session_id, {"action": "next_phase"})
-        if (await group_state_store.get(session_id))["completed"]:
-            await _finish_session(session_id)
+        await _after_transition(session_id)
     elif result == "rejected":
         await ws_manager.broadcast(session_id, {"action": "reject_justification"})
 
@@ -215,25 +235,32 @@ async def _handle_action(session_id: str, user_id: str, access: dict, data: dict
                 s["submitted"].append(user_id)
         await _broadcast_state(session_id, await _update(session_id, submit))
 
+    elif action == "set_card" and is_host:
+        # The host's screen defines which card the group is answering (for the research record)
+        card = {k: str(data.get(k, ""))[:2000] for k in ("card_id", "question_text", "phase")}
+        await _update(session_id, lambda s: s.update(current_card=card))
+
     elif action == "draw_card" and is_host:
         state = await _update(session_id, gs.draw_card)
         await ws_manager.broadcast(session_id, {"action": "draw_card"})
+        await _after_transition(session_id)
         await _broadcast_state(session_id, state)
 
     elif action == "next_phase" and is_host:
         # Normally a phase ends through a unanimous vote; the host may end the last phase,
         # and a teacher/admin host may force it ("sets the pace").
         def advance(s):
-            if gs.is_last_phase(s) or (data.get("force") and access["can_force"]):
-                gs.next_phase(s)
-                return True
-            return False
+            if data.get("force") and access["can_force"]:
+                gs.next_phase(s, "forced_by_teacher")
+            elif gs.is_last_phase(s):
+                gs.next_phase(s, "ended_by_host")
+            else:
+                return False
+            return True
         if await _update(session_id, advance) is True:
             await ws_manager.broadcast(session_id, {"action": "next_phase"})
-            state = await group_state_store.get(session_id)
-            if state["completed"]:
-                await _finish_session(session_id)
-            await _broadcast_state(session_id, state)
+            await _after_transition(session_id)
+            await _broadcast_state(session_id, await group_state_store.get(session_id))
 
     elif action == "start_justification" and is_host:
         await _broadcast_state(session_id, await _update(session_id, lambda s: s.update(stage="justifying")))
