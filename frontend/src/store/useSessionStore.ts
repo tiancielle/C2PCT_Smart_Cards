@@ -16,6 +16,7 @@
  *  - isCompleted          true once the session has been submitted
  */
 
+import { createContext, useContext } from 'react'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type {
@@ -201,7 +202,8 @@ const initialPhaseIndices: PhaseIndices = {
   metacognition: 0,
 }
 
-export const useSessionStore = create<SessionState>()(
+function createSessionStore(storageKey: string) {
+  return create<SessionState>()(
   persist(
     (set, get) => ({
       // ── Initial state ──────────────────────────────────────────────────────
@@ -400,7 +402,7 @@ export const useSessionStore = create<SessionState>()(
         }),
     }),
     {
-      name: 'c2pct-session', // localStorage key
+      name: storageKey, // localStorage key
       partialize: (state) => ({
         sessionId: state.sessionId,
         currentPhase: state.currentPhase,
@@ -413,3 +415,14 @@ export const useSessionStore = create<SessionState>()(
     },
   ),
 )
+}
+
+/** Solo (individual) sessions. */
+export const useSessionStore = createSessionStore('c2pct-session')
+
+/** Group sessions get their own store so joining one never overwrites solo progress. */
+export const useGroupSessionStore = createSessionStore('c2pct-group-session')
+
+/** Lets shared components (e.g. StrategyCard) use whichever store their page provides. */
+export const SessionStoreContext = createContext(useSessionStore)
+export const useCurrentSessionStore = () => useContext(SessionStoreContext)

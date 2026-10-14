@@ -16,6 +16,7 @@ from sqlalchemy.pool import StaticPool
 import app.db.models  # noqa: F401
 
 from app.main import app
+from app.db import database
 from app.db.database import Base, get_db
 from app.db.models import Card, CardPhase
 
@@ -62,9 +63,12 @@ def client(setup_database) -> TestClient:
     Depends explicitly on setup_database so tables exist before any request.
     """
     app.dependency_overrides[get_db] = override_get_db
+    # Code that opens its own DB session (background tasks, websockets) must hit the test DB too
+    database._SessionLocal = TestSessionLocal
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
+    database._SessionLocal = None
 
 
 @pytest.fixture(scope="function")

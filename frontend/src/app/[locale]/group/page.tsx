@@ -9,10 +9,11 @@ import FacilitatorModal from '@/components/chat/FacilitatorModal'
 import CoachMenu from '@/components/chat/CoachMenu'
 import AgentResponseDrawer, { AgentRoleType } from '@/components/chat/AgentResponseDrawer'
 import { Lightbulb, Brain, ThumbsUp, ThumbsDown, Check, X, Mic, Square, Users } from 'lucide-react'
-import { useGroupStore } from '@/store/useGroupStore'
+import { useGroupStore, type ServerState } from '@/store/useGroupStore'
 import { useAuthStore } from '@/store/useAuthStore'
 import {
-  useSessionStore,
+  useGroupSessionStore,
+  SessionStoreContext,
   PHASE_ORDER,
   PHASE_LABELS,
   PHASE_DESCRIPTIONS,
@@ -61,14 +62,13 @@ export default function GroupPage() {
     setCurrentRating, setCurrentAnswer, setCurrentQuestions, setCurrentPhase,
     userInteractions, reset,
     phaseCardIndices, setPhaseCardIndex,
-  } = useSessionStore()
+  } = useGroupSessionStore()
 
   const [loadingCards, setLoadingCards] = useState(!cards)
   const [chatInput, setChatInput] = useState('')
   const [answerSubmitted, setAnswerSubmitted] = useState(false)
   const [allPhasesComplete, setAllPhasesComplete] = useState(false)
   const [workshopAdminId, setWorkshopAdminId] = useState<string | null>(null)
-  const [workshopParticipants, setWorkshopParticipants] = useState<Array<{ user_id: string; email: string; role: string }> | null>(null)
   const [summarizing, setSummarizing] = useState(false)
   const [summary, setSummary] = useState<string | null>(null)
   const [isHydrated, setIsHydrated] = useState(false)
@@ -111,18 +111,20 @@ export default function GroupPage() {
     if (!sessionId || !workshopId) { router.replace(`/${locale}/dashboard`); return }
     if (!token) { router.replace(`/${locale}/login`); return }
 
+    // Group progress lives in its own store; start clean when entering a different session
+    if (useGroupSessionStore.getState().sessionId !== sessionId) reset()
     setSession(sessionId)
-    connect(workshopId, token)
+    connect(workshopId, sessionId, token)
 
     fetch(`${API_URL}/api/workshops/${workshopId}`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(r => r.json())
-      .then(w => { setWorkshopAdminId(w.admin_id); setWorkshopParticipants(w.participants) })
+      .then(w => setWorkshopAdminId(w.admin_id))
       .catch(console.error)
 
     return () => { disconnect() }
-  }, [isHydrated, sessionId, workshopId, locale, router, token, setSession, connect, disconnect])
+  }, [isHydrated, sessionId, workshopId, locale, router, token, setSession, reset, connect, disconnect])
 
   // ── 1.5 AI Agent Handlers ────────────────────────────────────────────────────
   useEffect(() => {
@@ -271,7 +273,7 @@ export default function GroupPage() {
       if (result === 'completed') {
         setAllPhasesComplete(true)
         if (sessionId) {
-          completeSession(sessionId, useSessionStore.getState().userInteractions, []).catch(e => {
+          completeSession(sessionId, useGroupSessionStore.getState().userInteractions, []).catch(e => {
             console.error('Failed to complete group session', e)
           })
         }
@@ -279,44 +281,38 @@ export default function GroupPage() {
       startTimer()
     }
 
+    // The server is the source of truth for phase/card (late joiners land on the right card)
+    const handleServerState = (e: Event) => {
+      const state = (e as CustomEvent<ServerState>).detail
+      if (state.current_phase !== currentPhase) setCurrentPhase(state.current_phase as CardPhase)
+      Object.entries(state.phase_card_indices).forEach(([phase, index]) => {
+        if (phaseCardIndices[phase as CardPhase] !== index) setPhaseCardIndex(phase as CardPhase, index)
+      })
+    }
+
+    const handleVoteRejected = () => {
+      useGroupStore.setState(s => ({
+        chatMessages: [...s.chatMessages, {
+          id: Math.random().toString(36).substring(7),
+          sender_id: 'system',
+          content: `❌ ${t('vote_rejected')}`,
+          timestamp: new Date().toISOString(),
+        }],
+      }))
+    }
+
     window.addEventListener('group_draw_card', handleDrawCard)
     window.addEventListener('group_next_phase', handleNextPhaseWS)
-    window.addEventListener('group_request_state', handleRequestState)
-    window.addEventListener('group_send_state', handleSendState)
+    window.addEventListener('group_state', handleServerState)
+    window.addEventListener('group_vote_rejected', handleVoteRejected)
 
     return () => {
       window.removeEventListener('group_draw_card', handleDrawCard)
       window.removeEventListener('group_next_phase', handleNextPhaseWS)
-      window.removeEventListener('group_request_state', handleRequestState)
-      window.removeEventListener('group_send_state', handleSendState)
+      window.removeEventListener('group_state', handleServerState)
+      window.removeEventListener('group_vote_rejected', handleVoteRejected)
     }
-  }, [sessionId, stopTimer, startTimer, goToNextCard, goToNextPhase, setCurrentAnswer, setCurrentQuestions, setCurrentRating, sendMessage, clientId, currentPhase, phaseCardIndices, setCurrentPhase, setPhaseCardIndex])
-
-  useEffect(() => {
-    if (isConnected && clientId) {
-      sendMessage('request_state', { sender_id: clientId })
-    }
-  }, [isConnected, sendMessage, clientId])
-
-  const handleRequestState = (e: any) => {
-    const { sender_id } = e.detail
-    if (sender_id !== clientId) {
-      sendMessage('send_state', {
-        target_id: sender_id,
-        state: { currentPhase, phaseCardIndices }
-      })
-    }
-  }
-
-  const handleSendState = (e: any) => {
-    const { target_id, state } = e.detail
-    if (target_id === clientId) {
-      setCurrentPhase(state.currentPhase)
-      state.phaseCardIndices && Object.keys(state.phaseCardIndices).forEach(phase => 
-          setPhaseCardIndex(phase as CardPhase, state.phaseCardIndices[phase])
-      )
-    }
-  }
+  }, [sessionId, stopTimer, startTimer, goToNextCard, goToNextPhase, setCurrentAnswer, setCurrentQuestions, setCurrentRating, sendMessage, clientId, currentPhase, phaseCardIndices, setCurrentPhase, setPhaseCardIndex, t])
 
   // ── Handlers ─────────────────────────────────────────────────────────────────
   const handleSendChat = (e: React.FormEvent) => {
@@ -329,7 +325,7 @@ export default function GroupPage() {
   function handleSubmitAnswer() {
     const elapsed = stopTimer()
 
-    const state = useSessionStore.getState()
+    const state = useGroupSessionStore.getState()
     const card = state.getCurrentCard()
     if (!card) return
 
@@ -346,7 +342,7 @@ export default function GroupPage() {
       question_text: card.question_text,
       ai_synthesis: null,
     }
-    useSessionStore.setState(s => ({ userInteractions: [...s.userInteractions, interaction] }))
+    useGroupSessionStore.setState(s => ({ userInteractions: [...s.userInteractions, interaction] }))
 
     sendMessage('chat', { content: `✅ ${user?.email ?? t('participant')} ${t('participant_submitted_chat')}` })
     sendMessage('submit_answer')
@@ -366,6 +362,14 @@ export default function GroupPage() {
     }
   }
 
+  // Teachers/admins set the pace: skip waiting for answers and the vote
+  const canForce = isAdmin && (user?.role === 'teacher' || user?.role === 'admin')
+  function handleForceNextPhase() {
+    if (!confirm(t('force_next_phase_confirm'))) return
+    sendMessage('chat', { content: `⏩ ${t('force_next_phase_chat')}` })
+    sendMessage('next_phase', { force: true })
+  }
+
   function handleStartVoting() {
     sendMessage('start_voting')
   }
@@ -374,22 +378,6 @@ export default function GroupPage() {
     sendMessage('submit_vote', { vote })
   }
 
-  useEffect(() => {
-    if (isAdmin && groupPhaseState === 'voting') {
-      const participantsList = workshopParticipants ?? participants
-      const totalVoters = Object.keys(groupVotes).length
-      const allVoted = participantsList.length > 0 && participantsList.every(p => groupVotes[typeof p === 'string' ? p : p.user_id] !== undefined)
-      if (allVoted) {
-        const allAccepted = participantsList.every(p => groupVotes[typeof p === 'string' ? p : p.user_id] === 'accept')
-        if (allAccepted) {
-          sendMessage('next_phase')
-        } else {
-          sendMessage('reject_justification')
-          sendMessage('chat', { content: `❌ ${t('vote_rejected')}` })
-        }
-      }
-    }
-  }, [isAdmin, groupPhaseState, groupVotes, participants, workshopParticipants, sendMessage, t])
 
   async function handleSummarize() {
     if (!sessionId || !token) return
@@ -498,6 +486,7 @@ export default function GroupPage() {
   }
 
   return (
+    <SessionStoreContext.Provider value={useGroupSessionStore}>
     <div className="min-h-screen flex flex-col md:flex-row" style={{ background: 'var(--bg-base)' }}>
 
       {/* ── LEFT: Card + Individual Answer ── */}
@@ -652,6 +641,15 @@ export default function GroupPage() {
                         rows={4}
                         style={{ background: 'var(--bg-base)', border: '1px solid var(--border-subtle)', color: 'var(--text-primary)' }}
                       />
+                      {canForce && (
+                        <button
+                          onClick={handleForceNextPhase}
+                          className="w-full py-2.5 rounded-xl text-xs font-semibold transition-all hover:opacity-80"
+                          style={{ background: 'var(--bg-base)', border: '1px dashed var(--border-muted)', color: 'var(--text-secondary)' }}
+                        >
+                          ⏩ {t('force_next_phase')}
+                        </button>
+                      )}
                       {groupPhaseState === 'justifying' ? (
                         <button
                           onClick={handleStartVoting}
@@ -879,6 +877,15 @@ export default function GroupPage() {
                         {t('waiting_answers', { submitted: participantsSubmitted.length, total: participants.length })}
                       </p>
                     )}
+                    {participantsSubmitted.length < participants.length && canForce && (
+                      <button
+                        onClick={handleForceNextPhase}
+                        className="w-full py-2.5 rounded-xl text-xs font-semibold transition-all hover:opacity-80"
+                        style={{ background: 'var(--bg-base)', border: '1px dashed var(--border-muted)', color: 'var(--text-secondary)' }}
+                      >
+                        ⏩ {t('force_next_phase')}
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <div className="p-4 rounded-2xl text-center text-sm font-semibold" style={{ color: 'var(--text-muted)', background: 'var(--bg-elevated)' }}>
@@ -966,5 +973,6 @@ export default function GroupPage() {
         token={token ?? ''}
       />
     </div>
+    </SessionStoreContext.Provider>
   )
 }

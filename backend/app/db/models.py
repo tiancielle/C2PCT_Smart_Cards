@@ -846,6 +846,13 @@ class TeacherStudent(Base):
         default=lambda: datetime.now(timezone.utc),
         comment="When the teacher–student link was created.",
     )
+    status: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default="pending",
+        server_default="accepted",
+        comment="'pending' until the student accepts the teacher's invite, then 'accepted'.",
+    )
 
     # ── Relationships ─────────────────────────────────────────────────────────
     teacher: Mapped["User"] = relationship(

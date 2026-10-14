@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useTranslations, useLocale } from 'next-intl'
+import CountrySelect from '@/components/CountrySelect'
 import { motion, AnimatePresence } from 'framer-motion'
 import { authRegister, authMe } from '@/lib/api-auth'
 import { useAuthStore } from '@/store/useAuthStore'
@@ -312,15 +313,12 @@ export default function RegisterPage() {
                     <label className="block text-sm font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
                       {t('pays')}
                     </label>
-                    <input
+                    <CountrySelect
                       id="register-pays"
-                      type="text"
-                      maxLength={2}
-                      placeholder={t('pays_placeholder')}
                       value={pays}
-                      onChange={(e) => setPays(e.target.value.toUpperCase())}
+                      onChange={setPays}
                       className={inputClass}
-                      style={{ ...inputStyle, textTransform: 'uppercase', letterSpacing: '0.1em' }}
+                      style={inputStyle}
                       {...focusHandlers}
                     />
                   </div>

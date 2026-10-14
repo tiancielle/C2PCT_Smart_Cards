@@ -5,7 +5,9 @@ C2PCT Smart Cards - FastAPI Application Entry Point — Phase 2
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.core.config import settings
+import logging
+
+from app.core.config import settings, SECRET_KEY_IS_RANDOM
 from app.core.redis import redis_manager
 from app.api.router import router
 from app.api.auth_router import router as auth_router
@@ -14,6 +16,11 @@ import app.db.models  # noqa: F401 — registers ORM models with Base.metadata
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
+    if SECRET_KEY_IS_RANDOM and settings.APP_ENV != "development":
+        logging.getLogger(__name__).error(
+            "SECRET_KEY is not set: using a random key, so logins break on restart and across workers. "
+            "Set SECRET_KEY in the App Service configuration."
+        )
     await redis_manager.connect()
     yield
     # Shutdown

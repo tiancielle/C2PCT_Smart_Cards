@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     # ── JWT Auth ──────────────────────────────────────────────────────────────
     # IMPORTANT: Set SECRET_KEY to a strong random value in production via env var.
     # Generate one with: python -c "import secrets; print(secrets.token_hex(32))"
-    SECRET_KEY: str = secrets.token_hex(32)  # Falls back to random key in dev
+    SECRET_KEY: str = ""  # Unset → random per process (dev only; see SECRET_KEY_IS_RANDOM)
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
 
@@ -72,3 +72,8 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+# A random key changes on every restart and differs between workers, which logs everyone out.
+SECRET_KEY_IS_RANDOM = not settings.SECRET_KEY
+if SECRET_KEY_IS_RANDOM:
+    settings.SECRET_KEY = secrets.token_hex(32)

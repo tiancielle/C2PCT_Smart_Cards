@@ -1,66 +1,223 @@
+import asyncio
 import json
 import logging
 import uuid
 from urllib.parse import unquote
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, Depends
-from sqlalchemy.orm import Session
-from sqlalchemy import select
 
-from app.core.ws_manager import ws_manager
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
+
+from app.core import group_state as gs
+from app.core.group_state import group_state_store, public_state
 from app.core.security import verify_access_token
-from app.db.database import get_db
-from app.db.models import WorkshopParticipant
+from app.core.ws_manager import ws_manager
+from app.db.database import get_session_local
+from app.db.models import Session, SessionParticipants, User, Workshop, WorkshopParticipant
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/ws", tags=["WebSockets"])
 
+AUTH_TIMEOUT_SECONDS = 10
+
+
+async def _read_token(websocket: WebSocket, token: str | None) -> str | None:
+    """The token comes in the first message ({"action": "auth", "token": ...}) so it stays out of URLs/logs.
+    ?token= is still accepted for older clients."""
+    if token:
+        return unquote(token)
+    try:
+        first = json.loads(await asyncio.wait_for(websocket.receive_text(), AUTH_TIMEOUT_SECONDS))
+        return first.get("token") if first.get("action") == "auth" else None
+    except Exception:
+        return None
+
+
+def _authorize(user_id: str, workshop_id: str, session_id: str | None) -> dict | None:
+    """Membership checks in a short-lived DB session (not held for the socket's lifetime)."""
+    try:
+        workshop_uuid, user_uuid = uuid.UUID(workshop_id), uuid.UUID(user_id)
+        session_uuid = uuid.UUID(session_id) if session_id else None
+    except ValueError:
+        return None
+    db = get_session_local()()
+    try:
+        workshop = db.get(Workshop, workshop_uuid)
+        user = db.get(User, user_uuid)
+        if not workshop or not user or db.get(WorkshopParticipant, (workshop_uuid, user_uuid)) is None:
+            return None
+        if session_uuid:
+            session = db.get(Session, session_uuid)
+            if not session or session.workshop_id != workshop_uuid:
+                return None
+            # Attendance record (when each member joined) for research
+            if db.get(SessionParticipants, (session_uuid, user_uuid)) is None:
+                db.add(SessionParticipants(session_id=session_uuid, user_id=user_uuid))
+                db.commit()
+        is_host = workshop.admin_id == user_uuid
+        return {"is_host": is_host, "can_force": is_host and user.role in ("teacher", "admin")}
+    finally:
+        db.close()
+
+
 @router.websocket("/workshops/{workshop_id}")
 async def workshop_websocket_endpoint(
     websocket: WebSocket,
     workshop_id: str,
-    token: str = Query(...),
-    db: Session = Depends(get_db)
+    session_id: str | None = Query(None),
+    token: str | None = Query(None),
 ):
-    # 1. Authenticate JWT (URL-decode in case client encoded it)
-    decoded_token = unquote(token)
-    payload = verify_access_token(decoded_token)
-    if not payload:
-        await websocket.close(code=1008)
-        return
-        
-    user_id = payload.get("sub")
-    
-    # 2. Verify Workshop Membership
-    try:
-        workshop_uuid = uuid.UUID(workshop_id)
-        user_uuid = uuid.UUID(user_id)
-    except ValueError:
-        await websocket.close(code=1008)
-        return
-        
-    participant = db.scalar(
-        select(WorkshopParticipant).where(
-            WorkshopParticipant.workshop_id == workshop_uuid,
-            WorkshopParticipant.user_id == user_uuid
-        )
-    )
-    if not participant:
+    await websocket.accept()
+
+    payload = verify_access_token(await _read_token(websocket, token) or "")
+    user_id = payload.get("sub") if payload else None
+    access = _authorize(user_id, workshop_id, session_id) if user_id else None
+    if not access:
         await websocket.close(code=1008)
         return
 
-    # Connection accepted
-    await ws_manager.connect(websocket, workshop_id)
-    
-    # Notify others that this user joined
-    join_msg = {
-        "type": "system",
-        "action": "user_joined",
-        "client_id": user_id,
-        "group_id": workshop_id
-    }
-    await ws_manager.broadcast(workshop_id, join_msg)
-    
+    if session_id:
+        await _run_session(websocket, workshop_id, session_id, user_id, access)
+    else:
+        await _run_legacy_relay(websocket, workshop_id, user_id)
+
+
+# ─── Server-authoritative group session ───────────────────────────────────────
+
+async def _update(session_id: str, mutate):
+    """Apply mutate(state) under the session lock. Returns mutate's result, or the state if it returned None."""
+    async with group_state_store.lock(session_id):
+        state = await group_state_store.get(session_id)
+        result = mutate(state)
+        await group_state_store.save(session_id, state)
+    return state if result is None else result
+
+
+async def _broadcast_state(session_id: str, state: dict) -> None:
+    await ws_manager.broadcast(session_id, {"action": "state", "state": _client_state(state)})
+
+
+def _client_state(state: dict) -> dict:
+    s = public_state(state)
+    s.pop("chat", None)
+    s.pop("history", None)
+    return s
+
+
+async def _run_session(websocket: WebSocket, workshop_id: str, session_id: str, user_id: str, access: dict):
+    await ws_manager.connect(websocket, session_id, user_id, workshop_id)
+
+    def join(state):
+        state["online"][user_id] = state["online"].get(user_id, 0) + 1
+    state = await _update(session_id, join)
+    # Late joiners: full snapshot including the chat history
+    await websocket.send_text(json.dumps({"action": "snapshot", "state": _client_state(state), "chat": state["chat"]}))
+    await _broadcast_state(session_id, state)
+
+    try:
+        while True:
+            try:
+                data = json.loads(await websocket.receive_text())
+            except json.JSONDecodeError:
+                continue
+            await _handle_action(session_id, user_id, access, data)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        ws_manager.disconnect(websocket, session_id)
+
+        vote_result = {}
+
+        def leave(state):
+            # Only "left" once the user's last tab closes
+            count = state["online"].get(user_id, 0) - 1
+            if count > 0:
+                state["online"][user_id] = count
+            else:
+                state["online"].pop(user_id, None)
+            # Someone leaving mid-vote may complete it
+            if state["stage"] == "voting":
+                vote_result["result"] = gs.resolve_votes(state)
+        state = await _update(session_id, leave)
+        await _after_vote(session_id, vote_result.get("result"))
+        await _broadcast_state(session_id, state)
+
+
+async def _after_vote(session_id: str, result: str | None) -> None:
+    if result == "accepted":
+        await ws_manager.broadcast(session_id, {"action": "next_phase"})
+    elif result == "rejected":
+        await ws_manager.broadcast(session_id, {"action": "reject_justification"})
+
+
+async def _handle_action(session_id: str, user_id: str, access: dict, data: dict) -> None:
+    action = data.get("action")
+    is_host = access["is_host"]
+
+    if action == "chat":
+        content = str(data.get("content", ""))[:2000]
+        msg = await _update(session_id, lambda s: gs.add_chat(s, user_id, content))
+        await ws_manager.broadcast(session_id, {"action": "chat", **msg})
+
+    elif action == "update_answer":
+        answer = str(data.get("answer", ""))
+        await _update(session_id, lambda s: s.update(shared_answer=answer))
+        await ws_manager.broadcast(session_id, {"action": "update_answer", "answer": answer, "sender_id": user_id})
+
+    elif action == "update_justification" and is_host:
+        text = str(data.get("text", ""))
+        await _update(session_id, lambda s: s.update(justification=text))
+        await ws_manager.broadcast(session_id, {"action": "update_justification", "text": text, "sender_id": user_id})
+
+    elif action == "submit_answer":
+        def submit(s):
+            if user_id not in s["submitted"]:
+                s["submitted"].append(user_id)
+        await _broadcast_state(session_id, await _update(session_id, submit))
+
+    elif action == "draw_card" and is_host:
+        state = await _update(session_id, gs.draw_card)
+        await ws_manager.broadcast(session_id, {"action": "draw_card"})
+        await _broadcast_state(session_id, state)
+
+    elif action == "next_phase" and is_host:
+        # Normally a phase ends through a unanimous vote; the host may end the last phase,
+        # and a teacher/admin host may force it ("sets the pace").
+        def advance(s):
+            if gs.is_last_phase(s) or (data.get("force") and access["can_force"]):
+                gs.next_phase(s)
+                return True
+            return False
+        if await _update(session_id, advance) is True:
+            await ws_manager.broadcast(session_id, {"action": "next_phase"})
+            await _broadcast_state(session_id, await group_state_store.get(session_id))
+
+    elif action == "start_justification" and is_host:
+        await _broadcast_state(session_id, await _update(session_id, lambda s: s.update(stage="justifying")))
+
+    elif action == "start_voting" and is_host:
+        def start(s):
+            s.update(stage="voting", voters=list(s["online"]), votes={})
+        await _broadcast_state(session_id, await _update(session_id, start))
+
+    elif action == "submit_vote" and data.get("vote") in ("accept", "reject"):
+        def vote(s):
+            if s["stage"] != "voting":
+                return False
+            s["votes"][user_id] = data["vote"]
+            return gs.resolve_votes(s) or False
+        result = await _update(session_id, vote)
+        await _after_vote(session_id, result or None)
+        await _broadcast_state(session_id, await group_state_store.get(session_id))
+
+    elif action == "report_progress":
+        await ws_manager.broadcast(session_id, {**data, "sender_id": user_id})
+
+
+# ─── Legacy relay (clients without session_id) ────────────────────────────────
+
+async def _run_legacy_relay(websocket: WebSocket, workshop_id: str, user_id: str):
+    await ws_manager.connect(websocket, workshop_id, user_id, workshop_id)
+    await ws_manager.broadcast(workshop_id, {"type": "system", "action": "user_joined", "client_id": user_id, "group_id": workshop_id})
     try:
         while True:
             data_str = await websocket.receive_text()
@@ -70,13 +227,6 @@ async def workshop_websocket_endpoint(
                 await ws_manager.broadcast(workshop_id, data)
             except json.JSONDecodeError:
                 logger.warning(f"Invalid JSON received from {user_id}: {data_str}")
-                
     except WebSocketDisconnect:
         ws_manager.disconnect(websocket, workshop_id)
-        leave_msg = {
-            "type": "system",
-            "action": "user_left",
-            "client_id": user_id,
-            "group_id": workshop_id
-        }
-        await ws_manager.broadcast(workshop_id, leave_msg)
+        await ws_manager.broadcast(workshop_id, {"type": "system", "action": "user_left", "client_id": user_id, "group_id": workshop_id})

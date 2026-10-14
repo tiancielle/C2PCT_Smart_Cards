@@ -245,9 +245,13 @@ def start_workshop_session(
 ):
     """
     Start a new GameSession for this workshop.
-    Only participants can start a session.
+    Only the workshop owner (e.g. the teacher) can start a session; members join it.
     """
-    check_membership(db, workshop_id, current_user.id)
+    workshop = db.get(Workshop, workshop_id)
+    if not workshop:
+        raise HTTPException(status_code=404, detail="Workshop not found")
+    if workshop.admin_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Only the workshop owner can start sessions")
 
     new_session = GameSession(
         user_id=current_user.id,

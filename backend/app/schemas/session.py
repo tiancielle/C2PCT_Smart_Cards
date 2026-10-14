@@ -94,6 +94,10 @@ class CardInteraction(BaseModel):
         default=None,
         description="AI coaching response stored alongside the interaction.",
     )
+    user_id: uuid.UUID | None = Field(
+        default=None,
+        description="Set by the server on group sessions: which member this interaction belongs to.",
+    )
 
     @field_validator("time_spent_seconds")
     @classmethod
@@ -263,13 +267,6 @@ class CardsGroupedByPhase(BaseModel):
 
 
 # ─── Group Session Schemas ─────────────────────────────────────────────────────
-
-class GroupCreateResponse(BaseModel):
-    """Returned by POST /api/groups to provide the host with a join code."""
-    group_id: uuid.UUID = Field(..., description="The real Session UUID in PostgreSQL.")
-    join_code: str = Field(..., description="6-character ephemeral join code stored in Redis.")
-    created_at: datetime
-
 
 class GroupSummaryResponse(BaseModel):
     """Returned by POST /api/groups/{group_id}/summary."""

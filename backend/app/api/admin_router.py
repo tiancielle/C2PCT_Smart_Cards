@@ -1,11 +1,16 @@
 import io
-from fastapi import APIRouter, status, Response
-from sqlalchemy import select, func
+import uuid
+
+from fastapi import APIRouter, HTTPException, status, Response
+from sqlalchemy import select, func, delete
 import pandas as pd
 
 from app.api.deps import AdminUser, DbDep
-from app.db.models import Session, User, SessionParticipants, CognitiveEvent
-from app.schemas.admin import OverviewStatsResponse
+from app.core.security import get_password_hash
+from app.db.crud_auth import get_user_by_email, get_user_by_id
+from app.db.models import Session, User, SessionParticipants, CognitiveEvent, TeacherStudent
+from app.api.teacher_router import interaction_owner
+from app.schemas.admin import OverviewStatsResponse, AdminUserCreate, AdminUserUpdate, AdminUserOut
 
 router = APIRouter(prefix="/api/admin", tags=["Admin"])
 
@@ -15,7 +20,7 @@ def get_overview_stats(admin: AdminUser, db: DbDep):
     total_sessions = db.scalar(select(func.count(Session.id))) or 0
     
     # Total users
-    total_participants = db.scalar(select(func.count(User.id))) or 0
+    total_participants = db.scalar(select(func.count(User.id)).where(User.role == "participant")) or 0
     
     # Mode distribution
     sessions_by_mode = {}
@@ -166,13 +171,13 @@ def _build_export_dataframe(db: DbDep) -> pd.DataFrame:
     rows = []
     for s in sessions:
         interactions = s.card_sequence or []
-        user_id_str = str(s.user_id) if s.user_id else None
-        user_info = user_map.get(user_id_str, {}) if user_id_str else {}
 
         for i, inter in enumerate(interactions):
             # Skip phase_evaluation meta-entries
             if inter.get("type") == "phase_evaluation":
                 continue
+            user_id_str = interaction_owner(s, inter)
+            user_info = user_map.get(user_id_str, {}) if user_id_str else {}
 
             card_id = str(inter.get("card_id", "")) if inter.get("card_id") else ""
 
@@ -243,3 +248,118 @@ def export_excel(admin: AdminUser, db: DbDep):
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": "attachment; filename=c2pct_sessions_export.xlsx"}
     )
+
+
+# ─── User management ──────────────────────────────────────────────────────────
+
+def _user_out(db: DbDep, user: User) -> AdminUserOut:
+    count = db.scalar(select(func.count(Session.id)).where(Session.user_id == user.id)) or 0
+    return AdminUserOut.model_validate(user).model_copy(update={"session_count": count})
+
+
+def _get_user_or_404(db: DbDep, user_id: uuid.UUID) -> User:
+    user = get_user_by_id(db, user_id)
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+    return user
+
+
+@router.get("/users", response_model=list[AdminUserOut])
+def list_users(admin: AdminUser, db: DbDep, q: str | None = None, role: str | None = None):
+    session_counts = (
+        select(Session.user_id, func.count(Session.id).label("n"))
+        .group_by(Session.user_id)
+        .subquery()
+    )
+    stmt = (
+        select(User, func.coalesce(session_counts.c.n, 0))
+        .outerjoin(session_counts, session_counts.c.user_id == User.id)
+        .order_by(User.created_at.desc())
+    )
+    if q:
+        stmt = stmt.where(User.email.ilike(f"%{q.strip().lower()}%"))
+    if role:
+        stmt = stmt.where(User.role == role)
+
+    return [
+        AdminUserOut.model_validate(user).model_copy(update={"session_count": n})
+        for user, n in db.execute(stmt).all()
+    ]
+
+
+@router.get("/users/{user_id}", response_model=AdminUserOut)
+def get_user(user_id: uuid.UUID, admin: AdminUser, db: DbDep):
+    return _user_out(db, _get_user_or_404(db, user_id))
+
+
+@router.post("/users", response_model=AdminUserOut, status_code=status.HTTP_201_CREATED)
+def create_user(payload: AdminUserCreate, admin: AdminUser, db: DbDep):
+    if get_user_by_email(db, payload.email):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered.")
+
+    user = User(
+        id=uuid.uuid4(),
+        email=payload.email,
+        hashed_password=get_password_hash(payload.password),
+        discipline=payload.discipline,
+        niveau_etude=payload.niveau_etude,
+        experience_ia=payload.experience_ia,
+        experience_recherche=payload.experience_recherche,
+        pays=payload.pays,
+        langue=payload.langue,
+        role=payload.role,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return _user_out(db, user)
+
+
+@router.patch("/users/{user_id}", response_model=AdminUserOut)
+def update_user(user_id: uuid.UUID, payload: AdminUserUpdate, admin: AdminUser, db: DbDep):
+    user = _get_user_or_404(db, user_id)
+    changes = payload.model_dump(exclude_unset=True)
+
+    # Guard against an admin locking themselves out (also guarantees at least one admin remains)
+    if user.id == admin.id and "role" in changes and changes["role"] != user.role:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot change your own role.")
+
+    if "email" in changes:
+        if changes["email"] is None:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Email cannot be empty.")
+        existing = get_user_by_email(db, changes["email"])
+        if existing and existing.id != user.id:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered.")
+
+    password = changes.pop("password", None)
+    if password:
+        user.hashed_password = get_password_hash(password)
+
+    if changes.get("role") is None:
+        changes.pop("role", None)
+    elif user.role == "teacher" and changes["role"] != "teacher":
+        # A demoted teacher no longer supervises anyone
+        db.execute(delete(TeacherStudent).where(TeacherStudent.teacher_id == user.id))
+
+    for field, value in changes.items():
+        setattr(user, field, value)
+
+    db.commit()
+    db.refresh(user)
+    return _user_out(db, user)
+
+
+@router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_user(user_id: uuid.UUID, admin: AdminUser, db: DbDep):
+    user = _get_user_or_404(db, user_id)
+    if user.id == admin.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot delete your own account.")
+
+    # Core DELETE rather than db.delete(user): the ORM would try to NULL workshops.admin_id
+    # (NOT NULL) instead of letting the FK's ON DELETE rules run. In Postgres this:
+    #   - keeps the user's sessions (user_id SET NULL → research data stays, anonymised)
+    #   - removes workshops they own, memberships, teacher links and agent conversations
+    db.expunge(user)
+    db.execute(delete(User).where(User.id == user_id))
+    db.commit()
+

@@ -17,6 +17,7 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
   const [workshop, setWorkshop] = useState<Record<string, unknown> | null>(null)
   const [activeSessions, setActiveSessions] = useState<Record<string, unknown>[]>([])
   const [inviteEmail, setInviteEmail] = useState('')
+  const [students, setStudents] = useState<Array<{ id: string; email: string; status: string }>>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isHydrated, setIsHydrated] = useState(false)
@@ -36,9 +37,17 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isHydrated, isAuthenticated, token, workshopId])
 
-  async function loadData() {
+  // Poll so members see new sessions/participants without refreshing
+  useEffect(() => {
+    if (!token) return
+    const id = setInterval(() => { if (!document.hidden) loadData(true) }, 10000)
+    return () => clearInterval(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, workshopId])
+
+  async function loadData(silent = false) {
     try {
-      setLoading(true)
+      if (!silent) setLoading(true)
       const data = await fetchWorkshopDetails(token!, workshopId)
       setWorkshop(data)
       const sessions = await fetchActiveWorkshopSessions(token!, workshopId)
@@ -51,16 +60,32 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
     }
   }
 
-  async function handleInvite(e: React.FormEvent) {
-    e.preventDefault()
-    if (!inviteEmail || !token) return
+  // Teachers see their roster, admins see all participants (backend scopes it)
+  const canInviteStudents = user?.role === 'teacher' || user?.role === 'admin'
+  useEffect(() => {
+    if (!token || !canInviteStudents) return
+    fetch(`${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'}/api/teacher/students`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then(res => (res.ok ? res.json() : []))
+      .then(setStudents)
+      .catch(() => setStudents([]))
+  }, [token, canInviteStudents])
+
+  async function invite(email: string) {
+    if (!token) return
     try {
-      await inviteToWorkshop(token, workshopId, inviteEmail)
+      await inviteToWorkshop(token, workshopId, email)
       setInviteEmail('')
       loadData()
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : String(err))
     }
+  }
+
+  async function handleInvite(e: React.FormEvent) {
+    e.preventDefault()
+    if (inviteEmail) invite(inviteEmail)
   }
 
   async function handleStartSession() {
@@ -77,6 +102,12 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
   if (error || !workshop) return <div className="min-h-screen flex items-center justify-center text-red-500">{error || t('not_found')}</div>
 
   const isAdmin = user?.id === workshop.admin_id
+  const taken = new Set([
+    ...(workshop.participants as Array<{ email: string }>).map(p => p.email),
+    ...((workshop.invitations as Array<{ email: string; status: string }> | undefined) ?? [])
+      .filter(i => i.status === 'pending').map(i => i.email),
+  ])
+  const invitableStudents = students.filter(s => s.status === 'accepted' && !taken.has(s.email))
 
   return (
     <div className="min-h-screen p-6 max-w-5xl mx-auto" style={{ background: 'var(--bg-base)' }}>
@@ -130,13 +161,13 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
               <p className="text-sm mb-6" style={{ color: 'var(--text-muted)' }}>{t('no_active_sessions')}</p>
             )}
 
-            <button
+            {isAdmin && <button
               onClick={handleStartSession}
               className="w-full py-4 rounded-2xl font-semibold text-white transition-all hover:opacity-90"
               style={{ background: 'linear-gradient(135deg, #0891b2, #0e7490)' }}
             >
               {t('start_new_session')} →
-            </button>
+            </button>}
           </div>
         </div>
 
@@ -178,6 +209,28 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
                   </button>
                 </div>
               </form>
+            )}
+
+            {isAdmin && canInviteStudents && students.some(s => s.status === 'accepted') && (
+              <div className="mt-6">
+                <h3 className="text-xs font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>
+                  {t('my_students')}
+                </h3>
+                {invitableStudents.length === 0 ? (
+                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('no_students_to_invite')}</p>
+                ) : (
+                  <div className="space-y-2 max-h-64 overflow-y-auto">
+                    {invitableStudents.map(s => (
+                      <div key={s.id} className="flex justify-between items-center gap-2 py-2 px-3 rounded-xl" style={{ background: 'var(--bg-elevated)' }}>
+                        <span className="text-sm truncate" style={{ color: 'var(--text-primary)' }}>{s.email}</span>
+                        <button onClick={() => invite(s.email)} className="shrink-0 px-3 py-1 text-xs rounded-lg text-white font-semibold hover:opacity-90" style={{ background: '#7c3aed' }}>
+                          {t('invite')}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
 
             {isAdmin && Array.isArray(workshop.invitations) && workshop.invitations.length > 0 && (

@@ -3,14 +3,15 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useTranslations } from 'next-intl';
-import { useSessionStore } from '@/store/useSessionStore';
+import { useCurrentSessionStore } from '@/store/useSessionStore';
 
 interface StrategyCardProps {
   strategyName: string;
 }
 
 export default function StrategyCard({ strategyName }: StrategyCardProps) {
-  const { currentPhase, addCustomCard } = useSessionStore();
+  const useStore = useCurrentSessionStore();
+  const { currentPhase, addCustomCard } = useStore();
   const [added, setAdded] = useState(false);
   const t = useTranslations('chat');
 

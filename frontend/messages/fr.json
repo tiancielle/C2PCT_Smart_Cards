@@ -145,6 +145,12 @@
     "workshop_name_placeholder": "Nom du workshop...",
     "create": "Créer",
     "pending_invitations": "Invitations en attente",
+    "decline": "Refuser",
+    "leave": "Quitter",
+    "my_teachers": "Mes enseignants",
+    "teacher_invite_hint": "Souhaite vous ajouter comme étudiant. Il verra vos données de session.",
+    "teacher_linked_hint": "Peut voir vos données de session",
+    "confirm_leave_teacher": "Quitter {email} ? Vous serez retiré de ses ateliers. Vos données de session sont conservées.",
     "from_admin": "de {email}",
     "accept": "Accepter",
     "my_workshops": "Mes workshops",
@@ -307,6 +313,9 @@
     "proceed_next": "Passez à la carte suivante ou à la prochaine phase.",
     "another_card": "Autre carte →",
     "finish_term": "🏁 Terminer",
+    "force_next_phase": "Forcer la phase suivante",
+    "force_next_phase_confirm": "Passer tout le monde à la phase suivante maintenant ? Les étudiants qui n'ont pas répondu ou voté seront ignorés.",
+    "force_next_phase_chat": "L'enseignant a fait passer le groupe à la phase suivante.",
     "waiting_answers": "En attente des réponses... ({submitted} / {total})",
     "waiting_admin_next": "⏳ En attente de l'administrateur pour passer à l'étape suivante...",
     "group_chat_title": "💬 Discussion de groupe",
@@ -334,6 +343,33 @@
     "loading": "Chargement des données...",
     "manage_cards": "Gérer les cartes",
     "manage_workshops": "Gérer les ateliers",
+    "manage_users": "Gérer les utilisateurs",
+    "users": {
+      "title": "Gestion des utilisateurs",
+      "back": "← Retour au tableau de bord",
+      "add_user": "Ajouter un utilisateur",
+      "edit_user": "Modifier l'utilisateur",
+      "add": "Créer l'utilisateur",
+      "update": "Mettre à jour",
+      "role": "Rôle",
+      "country": "Pays",
+      "sessions": "Sessions",
+      "created": "Créé le",
+      "you": "vous",
+      "password_keep": "Laisser vide pour conserver le mot de passe actuel",
+      "own_role_locked": "Vous ne pouvez pas modifier votre propre rôle",
+      "search_placeholder": "Rechercher par e-mail…",
+      "all_roles": "Tous les rôles",
+      "no_users": "Aucun utilisateur trouvé.",
+      "error_save": "Une erreur est survenue lors de l'enregistrement de l'utilisateur.",
+      "error_delete": "Une erreur est survenue lors de la suppression de l'utilisateur.",
+      "confirm_delete": "Supprimer {email} ? Les ateliers qu'il a créés seront aussi supprimés. Ses données de session sont conservées mais anonymisées. Cette action est irréversible.",
+      "roles": {
+        "participant": "Participant",
+        "teacher": "Enseignant",
+        "admin": "Admin"
+      }
+    },
     "cards": {
       "title": "Gestion des Cartes",
       "edit_card": "Modifier la Carte",
@@ -446,7 +482,10 @@
     "invite_new_member": "Inviter un nouveau membre",
     "email_placeholder": "Adresse e-mail...",
     "send_invitation": "Envoyer l'invitation",
-    "pending_invites": "Invitations en attente"
+    "pending_invites": "Invitations en attente",
+    "my_students": "Vos étudiants",
+    "invite": "Inviter",
+    "no_students_to_invite": "Tous vos étudiants sont déjà dans cet atelier."
   }
 
 }

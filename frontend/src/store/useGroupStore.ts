@@ -31,7 +31,7 @@ interface GroupState {
   participantsProgress: Record<string, number> // Map of clientId to currentCardIndex or similar
   
   // Actions
-  connect: (workshopId: string, token: string) => void
+  connect: (workshopId: string, sessionId: string, token: string) => void
   disconnect: () => void
   sendMessage: (action: string, payload?: Record<string, unknown>) => void
   
@@ -49,6 +49,20 @@ interface GroupState {
   reportProgress: (clientId: string, progress: number) => void
 }
 
+/** Shape of the server-held session state (backend/app/core/group_state.py). */
+export interface ServerState {
+  current_phase: string
+  phase_card_indices: Record<string, number>
+  stage: 'answering' | 'justifying' | 'voting'
+  submitted: string[]
+  shared_answer: string
+  justification: string
+  voters: string[]
+  votes: Record<string, 'accept' | 'reject'>
+  online: string[]
+  completed: boolean
+}
+
 export const useGroupStore = create<GroupState>((set, get) => ({
   socket: null,
   isConnected: false,
@@ -64,7 +78,7 @@ export const useGroupStore = create<GroupState>((set, get) => ({
   groupVotes: {},
   participantsProgress: {},
   
-  connect: (workshopId: string, token: string) => {
+  connect: (workshopId: string, sessionId: string, token: string) => {
     // Prevent multiple connections
     if (get().socket) {
       get().socket?.close()
@@ -79,9 +93,11 @@ export const useGroupStore = create<GroupState>((set, get) => ({
       process.env.NEXT_PUBLIC_WS_URL ||
       (apiUrl ? apiUrl.replace(/^https?/, (p) => (p === 'https' ? 'wss' : 'ws')) : 'ws://localhost:8000')
 
-    const ws = new WebSocket(`${wsBase}/api/ws/workshops/${workshopId}?token=${encodeURIComponent(token)}`)
+    // The token goes in the first message, not the URL (URLs end up in server logs)
+    const ws = new WebSocket(`${wsBase}/api/ws/workshops/${workshopId}?session_id=${sessionId}`)
     
     ws.onopen = () => {
+      ws.send(JSON.stringify({ action: 'auth', token }))
       // Decode JWT to get clientId for UI matching
       let clientId = 'unknown'
       try {
@@ -159,7 +175,7 @@ export const useGroupStore = create<GroupState>((set, get) => ({
   },
   
   _handleMessage: (msg: { action: string; sender_id?: string; answer?: string; text?: string; [key: string]: unknown }) => {
-    const { participants, chatMessages, clientId } = get()
+    const { chatMessages, clientId } = get()
     
     // Don't process our own broadcasted answer updates to prevent cursor jumping
     if (msg.action === 'update_answer' && msg.sender_id === clientId) {
@@ -171,50 +187,57 @@ export const useGroupStore = create<GroupState>((set, get) => ({
       return
     }
 
+    // The server owns the session state; 'state' is broadcast after every structural change
+    const applyState = (state: ServerState) => {
+      set({
+        participants: state.online,
+        participantsSubmitted: state.submitted,
+        groupPhaseState: state.stage,
+        groupVotes: state.votes,
+      })
+      window.dispatchEvent(new CustomEvent('group_state', { detail: state }))
+    }
+
     switch (msg.action) {
-      case 'user_joined':
-        if (msg.client_id && !participants.includes(msg.client_id as string)) {
-          set({ participants: [...participants, msg.client_id as string] })
-        }
+      case 'snapshot': {
+        // On (re)join: full state plus chat history, so late joiners catch up
+        const state = msg.state as ServerState
+        set({
+          chatMessages: (msg.chat as ChatMessage[]) ?? [],
+          sharedAnswer: state.shared_answer,
+          groupJustificationText: state.justification,
+        })
+        applyState(state)
         break
-        
-      case 'user_left':
-        set({ participants: participants.filter(id => id !== msg.client_id) })
+      }
+
+      case 'state':
+        applyState(msg.state as ServerState)
         break
-        
+
       case 'chat':
-        set({ 
+        set({
           chatMessages: [...chatMessages, {
-            id: Math.random().toString(36).substring(7),
+            id: (msg.id as string) || Math.random().toString(36).substring(7),
             sender_id: msg.sender_id || 'unknown',
             content: (msg.content as string) || '',
-            timestamp: new Date().toISOString()
-          }] 
+            timestamp: (msg.timestamp as string) || new Date().toISOString()
+          }]
         })
         break
-        
+
       case 'update_answer':
         set({ sharedAnswer: msg.answer })
         break
-        
+
       case 'draw_card':
-        set({ participantsSubmitted: [] })
-        // We can hook this into useSessionStore or trigger a global event
-        // For simplicity, we just dispatch a custom event that the group page listens to
+        set({ sharedAnswer: '' })
         window.dispatchEvent(new CustomEvent('group_draw_card', { detail: msg }))
         break
-        
+
       case 'next_phase':
-        set({ groupPhaseState: 'answering', groupJustificationText: '', groupVotes: {}, participantsSubmitted: [] })
+        set({ sharedAnswer: '', groupJustificationText: '' })
         window.dispatchEvent(new CustomEvent('group_next_phase', { detail: msg }))
-        break
-
-      case 'request_state':
-        window.dispatchEvent(new CustomEvent('group_request_state', { detail: msg }))
-        break
-
-      case 'send_state':
-        window.dispatchEvent(new CustomEvent('group_send_state', { detail: msg }))
         break
 
       case 'report_progress':
@@ -222,36 +245,13 @@ export const useGroupStore = create<GroupState>((set, get) => ({
           get().setParticipantProgress(msg.clientId as string, msg.progress)
         }
         break
-        
-      case 'submit_answer':
-        if (msg.sender_id && !get().participantsSubmitted.includes(msg.sender_id)) {
-          set({ participantsSubmitted: [...get().participantsSubmitted, msg.sender_id] })
-        }
-        break
 
-      // Justification & Voting
-      case 'start_justification':
-        set({ groupPhaseState: 'justifying', groupJustificationText: '', groupVotes: {} })
-        break
-        
       case 'update_justification':
         set({ groupJustificationText: msg.text })
         break
-        
-      case 'start_voting':
-        set({ groupPhaseState: 'voting' })
-        break
-        
-      case 'submit_vote':
-        if (msg.sender_id && msg.vote) {
-          set(state => ({
-            groupVotes: { ...state.groupVotes, [msg.sender_id as string]: msg.vote as 'accept' | 'reject' }
-          }))
-        }
-        break
-        
+
       case 'reject_justification':
-        set({ groupPhaseState: 'justifying', groupVotes: {} })
+        window.dispatchEvent(new CustomEvent('group_vote_rejected'))
         break
     }
   }

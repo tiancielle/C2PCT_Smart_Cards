@@ -13,14 +13,15 @@ No authentication — users are identified solely by their UUID session_id.
 """
 
 import uuid
+from datetime import datetime, timezone
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session as DBSession
 from sqlalchemy import select
 
 from app.db.database import get_db
-from app.db.models import Card, CardPhase
+from app.db.models import Card, CardPhase, Session, SessionStatus, WorkshopParticipant
 from app.db import crud, crud_card
 from app.schemas.session import (
     SessionCreateRequest,
@@ -73,6 +74,24 @@ def _get_optional_user(db: DbDep, credentials: Annotated[HTTPAuthorizationCreden
     return get_user_by_id(db, user_id)
 
 OptionalUser = Annotated[Any, Depends(_get_optional_user)]
+
+
+def _get_authorized_session(db: DbDep, session_id: uuid.UUID, user) -> Session:
+    """
+    Load a session and check the caller may act on it:
+      - workshop (group) session → any member of that workshop
+      - personal session         → its owner
+      - guest session            → anyone holding the (unguessable) session ID
+    """
+    session = db.get(Session, session_id)
+    if session is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+    if session.workshop_id:
+        if user is None or db.get(WorkshopParticipant, (session.workshop_id, user.id)) is None:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not a member of this session's workshop.")
+    elif session.user_id and (user is None or user.id != session.user_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your session.")
+    return session
 
 
 @router.post(
@@ -239,54 +258,63 @@ def complete_session(
     session_id: uuid.UUID,
     payload: CompleteSessionRequest,
     db: DbDep,
+    background_tasks: BackgroundTasks,
+    current_user: OptionalUser = None,
 ) -> CompleteSessionResponse:
-    from app.agents.observer import run_observer
+    from app.agents.observer import run_observer_in_background
 
-    session = crud.get_session(db, session_id)
+    session = _get_authorized_session(db, session_id, current_user)
 
-    if session is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Session {session_id} not found.",
-        )
+    if session.workshop_id:
+        # Group session: every member submits their own interactions, tagged with their user_id
+        sequence = list(session.card_sequence or [])
+        if any(item.get("user_id") == str(current_user.id) for item in sequence):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="You have already submitted your answers for this session.",
+            )
+        sequence += [
+            {**i.model_dump(mode="json"), "user_id": str(current_user.id)} for i in payload.interactions
+        ]
+        session.card_sequence = sequence
+        session.completed_at = session.completed_at or datetime.now(timezone.utc)
+        session.status = SessionStatus.COMPLETED.value
+        db.commit()
+        completed = session
+    else:
+        if session.completed_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Session {session_id} has already been completed.",
+            )
 
-    if session.completed_at is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Session {session_id} has already been completed.",
-        )
+        completed = crud.complete_session(db, session, payload.interactions)
 
-    completed = crud.complete_session(db, session, payload.interactions)
+        # Store post-session evaluation fields
+        if payload.post_confidence is not None:
+            completed.post_confidence = payload.post_confidence
+        if payload.post_satisfaction is not None:
+            completed.post_satisfaction = payload.post_satisfaction
+        if payload.post_cognitive_load is not None:
+            completed.post_cognitive_load = payload.post_cognitive_load
+        if payload.transition_reflection is not None:
+            completed.transition_reflection = payload.transition_reflection
 
-    # Store post-session evaluation fields
-    if payload.post_confidence is not None:
-        completed.post_confidence = payload.post_confidence
-    if payload.post_satisfaction is not None:
-        completed.post_satisfaction = payload.post_satisfaction
-    if payload.post_cognitive_load is not None:
-        completed.post_cognitive_load = payload.post_cognitive_load
-    if payload.transition_reflection is not None:
-        completed.transition_reflection = payload.transition_reflection
+        # Embed phase evaluations into the card sequence JSONB as a special entry
+        if payload.phase_evaluations:
+            sequence = completed.card_sequence or []
+            for pe in payload.phase_evaluations:
+                sequence.append({
+                    "type": "phase_evaluation",
+                    "phase": pe.phase,
+                    "perceived_difficulty": pe.perceived_difficulty,
+                })
+            completed.card_sequence = sequence
 
-    # Embed phase evaluations into the card sequence JSONB as a special entry
-    if payload.phase_evaluations:
-        sequence = completed.card_sequence or []
-        for pe in payload.phase_evaluations:
-            sequence.append({
-                "type": "phase_evaluation",
-                "phase": pe.phase,
-                "perceived_difficulty": pe.perceived_difficulty,
-            })
-        completed.card_sequence = sequence
+        db.commit()
 
-    db.commit()
-
-    # Run the cognitive observer to extract scientific insights
-    try:
-        run_observer(completed.id, db)
-    except Exception as e:
-        import logging
-        logging.getLogger(__name__).error(f"Failed to run observer for session {completed.id}: {e}")
+    # Extract cognitive indicators after the response is sent (LLM calls are slow)
+    background_tasks.add_task(run_observer_in_background, completed.id)
 
     return CompleteSessionResponse(
         session_id=completed.id,
@@ -312,60 +340,15 @@ async def get_facilitator_message(
     session_id: uuid.UUID,
     payload: FacilitatorRequest,
     db: DbDep,
+    current_user: OptionalUser = None,
 ):
-    session = crud.get_session(db, session_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
-    
+    _get_authorized_session(db, session_id, current_user)
+
     msg = await generate_facilitator_message(payload.current_phase)
     return FacilitatorResponse(message=msg)
 
 
-# ─── POST /api/groups ────────────────────────────────────────────────────────
-
-import string
-import random
-from app.schemas.session import GroupCreateResponse, GroupSummaryResponse
-from app.core.redis import redis_manager
-
-def generate_join_code(length=6):
-    return ''.join(random.choices(string.ascii_uppercase + string.digits, k=length))
-
-@router.post(
-    "/groups",
-    response_model=GroupCreateResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Initialize a group session and get a join code",
-)
-async def create_group_session(db: DbDep) -> GroupCreateResponse:
-    session = crud.create_group_session(db)
-    join_code = generate_join_code()
-    
-    # Store join_code -> session_id mapping in Redis (expires in 24 hours)
-    if redis_manager._is_connected and redis_manager.redis:
-        await redis_manager.redis.setex(f"join_code:{join_code}", 86400, str(session.id))
-    
-    return GroupCreateResponse(
-        group_id=session.id,
-        join_code=join_code,
-        created_at=session.created_at
-    )
-
-
-# ─── POST /api/groups/join ───────────────────────────────────────────────────
-
-from pydantic import BaseModel
-class JoinGroupRequest(BaseModel):
-    join_code: str
-
-@router.post("/groups/join", summary="Resolve a join code to a group ID")
-async def join_group_session(payload: JoinGroupRequest):
-    code = payload.join_code.upper().strip()
-    if redis_manager._is_connected and redis_manager.redis:
-        session_id = await redis_manager.redis.get(f"join_code:{code}")
-        if session_id:
-            return {"group_id": session_id}
-    raise HTTPException(status_code=404, detail="Invalid or expired join code")
+from app.schemas.session import GroupSummaryResponse
 
 
 # ─── POST /api/groups/{group_id}/summary ──────────────────────────────────────
@@ -375,15 +358,20 @@ async def join_group_session(payload: JoinGroupRequest):
     response_model=GroupSummaryResponse,
     summary="Generate a collective summary via AI for the group session",
 )
-def summarize_group_session(group_id: uuid.UUID, db: DbDep) -> GroupSummaryResponse:
-    session = crud.get_session(db, group_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Group session not found")
-        
-    # Mock AI Synthesis
-    feedback = "The group successfully identified the core constraints and proposed a highly resilient architecture. The discussion highlighted excellent synergy."
-    
-    return GroupSummaryResponse(group_id=group_id, ai_synthesis=feedback)
+async def summarize_group_session(
+    group_id: uuid.UUID, db: DbDep, current_user: OptionalUser = None
+) -> GroupSummaryResponse:
+    from app.agents.nodes import generate_group_summary
+    from app.core.group_state import group_state_store
+
+    _get_authorized_session(db, group_id, current_user)
+    state = await group_state_store.get(str(group_id))
+    history = state["history"] + [{
+        "phase": state["current_phase"],
+        "answer": state["shared_answer"],
+        "justification": state["justification"],
+    }]
+    return GroupSummaryResponse(group_id=group_id, ai_synthesis=await generate_group_summary(history))
 
 
 # ─── GET /api/sessions/{session_id}/results ───────────────────────────────────
@@ -394,13 +382,15 @@ def summarize_group_session(group_id: uuid.UUID, db: DbDep) -> GroupSummaryRespo
     status_code=status.HTTP_200_OK,
     summary="Get full session results for the completion page",
 )
-def get_session_results(session_id: uuid.UUID, db: DbDep) -> SessionResultsResponse:
-    from app.db.models import Session as DBSession
-    session = db.get(DBSession, session_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
+def get_session_results(
+    session_id: uuid.UUID, db: DbDep, current_user: OptionalUser = None
+) -> SessionResultsResponse:
+    session = _get_authorized_session(db, session_id, current_user)
 
     raw_sequence = session.card_sequence or []
+    if session.workshop_id:
+        # Group session: each member sees their own answers
+        raw_sequence = [i for i in raw_sequence if i.get("user_id") == str(current_user.id)]
     interactions: list[CardInteraction] = []
     phase_evals: list[PhaseEvaluation] = []
 
@@ -461,13 +451,11 @@ AUDIO_UPLOAD_DIR = os.getenv("AUDIO_UPLOAD_DIR", "/tmp/c2pct_audio")
 )
 async def upload_audio(
     session_id: uuid.UUID,
+    db: DbDep,
+    current_user: OptionalUser = None,
     file: UploadFile = File(...),
-    db: DbDep = None,
 ):
-    from app.db.models import Session as DBSession
-    session = db.get(DBSession, session_id)
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
+    _get_authorized_session(db, session_id, current_user)
 
     # Save file locally (swap for Supabase Storage upload in production)
     os.makedirs(AUDIO_UPLOAD_DIR, exist_ok=True)

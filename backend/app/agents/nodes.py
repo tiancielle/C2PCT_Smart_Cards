@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session as DBSession
 
 from app.agents.prompts import (
     FACILITATOR_SYSTEM,
+    GROUP_SUMMARY_SYSTEM,
     COACH_SYSTEM,
     CREATIVITY_SYSTEM,
     PHASE_LABELS_EN,
@@ -48,6 +49,32 @@ def _save_message(db: DBSession, conversation_id: uuid.UUID, role: str, content:
     db.commit()
     db.refresh(msg)
     return msg
+
+
+# ─── Group summary (single-shot) ──────────────────────────────────────────────
+
+async def generate_group_summary(history: list[dict]) -> str:
+    """Summarize a group session from its card-by-card shared answers."""
+    entries = [h for h in history if (h.get("answer") or "").strip() or (h.get("justification") or "").strip()]
+    if not entries:
+        return "The group has not written any shared answers yet."
+
+    llm = get_llm()
+    if llm is None:
+        logger.warning("generate_group_summary: LLM is None (check APP_ENV and API keys). Returning static fallback.")
+        return "AI summary is unavailable right now. The group's answers are saved in the session data."
+
+    transcript = "\n\n".join(
+        f"[{PHASE_LABELS_EN.get(h.get('phase'), h.get('phase'))}]\n"
+        f"Answer: {h.get('answer') or '-'}\nJustification: {h.get('justification') or '-'}"
+        for h in entries
+    )
+    try:
+        response = await llm.ainvoke([SystemMessage(content=GROUP_SUMMARY_SYSTEM), HumanMessage(content=transcript)])
+        return response.content
+    except Exception as e:
+        logger.error(f"Group summary LLM call FAILED: {type(e).__name__}: {e}", exc_info=True)
+        raise RuntimeError(f"LLM call failed in generate_group_summary: {e}") from e
 
 
 # ─── Facilitator (single-shot) ────────────────────────────────────────────────

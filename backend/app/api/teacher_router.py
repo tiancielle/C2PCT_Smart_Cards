@@ -8,22 +8,32 @@ all data (same as their own admin dashboard).
 Endpoints:
   GET  /api/teacher/stats/overview       → Scoped overview (admin: all, teacher: own students)
   GET  /api/teacher/students             → List students linked to the calling teacher
-  POST /api/teacher/students             → Link a student by email
-  DELETE /api/teacher/students/{student_id} → Unlink a student
+  POST /api/teacher/students             → Invite a student by email (pending until accepted)
+  DELETE /api/teacher/students/{student_id} → Cancel invite / unlink a student
+  GET  /api/teacher/my-teachers          → (student) pending invites + accepted teachers
+  POST /api/teacher/my-teachers/{id}/accept|reject → (student) answer an invite
+  DELETE /api/teacher/my-teachers/{id}   → (student) leave a teacher
   GET  /api/teacher/export/csv           → CSV export scoped to teacher's students
 """
 
 import io
+import logging
 import uuid
+
+import anyio
 
 from fastapi import APIRouter, HTTPException, status, Response
 from pydantic import BaseModel, EmailStr
-from sqlalchemy import select, func
+from sqlalchemy import select, func, delete, or_
 from sqlalchemy.orm import Session as DBSession
 import pandas as pd
 
-from app.api.deps import TeacherOrAdminUser, DbDep
-from app.db.models import Session as DBSession_, User, TeacherStudent, CognitiveEvent
+from app.api.deps import CurrentUser, TeacherOrAdminUser, DbDep
+from app.db.models import (
+    Session as DBSession_, User, TeacherStudent, CognitiveEvent,
+    SessionParticipants, Workshop, WorkshopInvitation, WorkshopParticipant,
+)
+from app.core.ws_manager import ws_manager
 from app.db.crud_auth import get_user_by_email
 from app.schemas.admin import OverviewStatsResponse
 
@@ -41,9 +51,33 @@ def _get_student_ids(db: DbDep, teacher: User) -> list[uuid.UUID] | None:
         return None  # admin sees everything
 
     rows = db.scalars(
-        select(TeacherStudent.student_id).where(TeacherStudent.teacher_id == teacher.id)
+        select(TeacherStudent.student_id).where(
+            TeacherStudent.teacher_id == teacher.id,
+            TeacherStudent.status == "accepted",
+        )
     ).all()
     return list(rows)
+
+
+def interaction_owner(session: DBSession_, interaction: dict) -> str | None:
+    """Group sessions tag each interaction with its member; personal ones belong to the session owner."""
+    return interaction.get("user_id") or (str(session.user_id) if session.user_id else None)
+
+
+def _scoped_session_filter(db: DbDep, student_ids: list[uuid.UUID] | None):
+    """Sessions owned by the students, plus group sessions they submitted answers in."""
+    if student_ids is None:
+        return True
+    ids = {str(i) for i in student_ids}
+    candidates = db.scalars(select(DBSession_).where(
+        or_(DBSession_.user_id.in_(student_ids), DBSession_.workshop_id.is_not(None))
+    )).all()
+    scoped = [
+        s.id for s in candidates
+        if any(interaction_owner(s, i) in ids for i in (s.card_sequence or []))
+        or (s.user_id and str(s.user_id) in ids)
+    ]
+    return DBSession_.id.in_(scoped)
 
 
 def _scoped_sessions(db: DbDep, student_ids: list[uuid.UUID] | None):
@@ -53,6 +87,42 @@ def _scoped_sessions(db: DbDep, student_ids: list[uuid.UUID] | None):
     if student_ids is not None:
         stmt = stmt.where(Sess.user_id.in_(student_ids))
     return db.scalars(stmt).all()
+
+
+def _unlink(db: DbDep, link: TeacherStudent) -> None:
+    """
+    Delete a teacher–student link and remove the student from everything the
+    teacher owns: workshop memberships, pending workshop invitations and
+    group-session participation. Their sessions and answers are kept.
+    """
+    teacher_id, student_id = link.teacher_id, link.student_id
+    student = db.get(User, student_id)
+    owned_workshops = select(Workshop.id).where(Workshop.admin_id == teacher_id)
+    db.execute(delete(WorkshopParticipant).where(
+        WorkshopParticipant.user_id == student_id,
+        WorkshopParticipant.workshop_id.in_(owned_workshops),
+    ))
+    db.execute(delete(SessionParticipants).where(
+        SessionParticipants.user_id == student_id,
+        SessionParticipants.session_id.in_(
+            select(DBSession_.id).where(DBSession_.workshop_id.in_(owned_workshops))
+        ),
+    ))
+    if student:
+        db.execute(delete(WorkshopInvitation).where(
+            WorkshopInvitation.email == student.email,
+            WorkshopInvitation.status == "pending",
+            WorkshopInvitation.workshop_id.in_(owned_workshops),
+        ))
+    workshop_ids = [str(w) for w in db.scalars(owned_workshops).all()]
+    db.delete(link)
+    db.commit()
+
+    # Drop any live group-session connections to those workshops right away
+    try:
+        anyio.from_thread.run(ws_manager.kick, str(student_id), workshop_ids)
+    except Exception as e:
+        logging.getLogger(__name__).warning(f"Could not kick {student_id} from live sessions: {e}")
 
 
 # ─── Student management ────────────────────────────────────────────────────────
@@ -67,6 +137,7 @@ class StudentOut(BaseModel):
     discipline: str | None
     niveau_etude: str | None
     linked_at: str
+    status: str = "accepted"
 
     model_config = {"from_attributes": True}
 
@@ -102,6 +173,7 @@ def list_students(caller: TeacherOrAdminUser, db: DbDep):
                     discipline=student.discipline,
                     niveau_etude=student.niveau_etude,
                     linked_at=link.linked_at.isoformat(),
+                    status=link.status,
                 )
             )
     return results
@@ -110,8 +182,8 @@ def list_students(caller: TeacherOrAdminUser, db: DbDep):
 @router.post("/students", status_code=status.HTTP_201_CREATED, response_model=StudentOut)
 def add_student(payload: AddStudentRequest, caller: TeacherOrAdminUser, db: DbDep):
     """
-    Link a student to the calling teacher by email.
-    The student must already have an account. Teachers only; admins get a 400.
+    Invite a student by email. The link stays 'pending' (and their data hidden)
+    until the student accepts. Teachers only; admins get a 400.
     """
     if caller.role == "admin":
         raise HTTPException(
@@ -136,10 +208,10 @@ def add_student(payload: AddStudentRequest, caller: TeacherOrAdminUser, db: DbDe
     if existing:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Student already linked.",
+            detail="Invitation already sent." if existing.status == "pending" else "Student already linked.",
         )
 
-    link = TeacherStudent(teacher_id=caller.id, student_id=student.id)
+    link = TeacherStudent(teacher_id=caller.id, student_id=student.id, status="pending")
     db.add(link)
     db.commit()
     db.refresh(link)
@@ -150,12 +222,15 @@ def add_student(payload: AddStudentRequest, caller: TeacherOrAdminUser, db: DbDe
         discipline=student.discipline,
         niveau_etude=student.niveau_etude,
         linked_at=link.linked_at.isoformat(),
+        status=link.status,
     )
 
 
 @router.delete("/students/{student_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_student(student_id: uuid.UUID, caller: TeacherOrAdminUser, db: DbDep):
-    """Unlink a student from the calling teacher."""
+    """
+    Cancel a pending invite, or unlink a student (see _unlink).
+    """
     if caller.role == "admin":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -168,8 +243,57 @@ def remove_student(student_id: uuid.UUID, caller: TeacherOrAdminUser, db: DbDep)
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Student not found in your roster.",
         )
-    db.delete(link)
+    _unlink(db, link)
+
+
+# ─── Student side: teacher invitations ────────────────────────────────────────
+
+class TeacherLinkOut(BaseModel):
+    teacher_id: str
+    teacher_email: str
+    status: str
+    linked_at: str
+
+
+def _get_own_link(db: DbDep, student: User, teacher_id: uuid.UUID, status_: str) -> TeacherStudent:
+    link = db.get(TeacherStudent, (teacher_id, student.id))
+    if link is None or link.status != status_:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found.")
+    return link
+
+
+@router.get("/my-teachers", response_model=list[TeacherLinkOut])
+def list_my_teachers(user: CurrentUser, db: DbDep):
+    """The caller's teachers: pending invitations and accepted links."""
+    links = db.scalars(select(TeacherStudent).where(TeacherStudent.student_id == user.id)).all()
+    return [
+        TeacherLinkOut(
+            teacher_id=str(l.teacher_id),
+            teacher_email=l.teacher.email,
+            status=l.status,
+            linked_at=l.linked_at.isoformat(),
+        )
+        for l in links
+    ]
+
+
+@router.post("/my-teachers/{teacher_id}/accept", status_code=status.HTTP_204_NO_CONTENT)
+def accept_teacher(teacher_id: uuid.UUID, user: CurrentUser, db: DbDep):
+    link = _get_own_link(db, user, teacher_id, "pending")
+    link.status = "accepted"
     db.commit()
+
+
+@router.post("/my-teachers/{teacher_id}/reject", status_code=status.HTTP_204_NO_CONTENT)
+def reject_teacher(teacher_id: uuid.UUID, user: CurrentUser, db: DbDep):
+    db.delete(_get_own_link(db, user, teacher_id, "pending"))
+    db.commit()
+
+
+@router.delete("/my-teachers/{teacher_id}", status_code=status.HTTP_204_NO_CONTENT)
+def leave_teacher(teacher_id: uuid.UUID, user: CurrentUser, db: DbDep):
+    """Student leaves a teacher — same effect as the teacher removing them."""
+    _unlink(db, _get_own_link(db, user, teacher_id, "accepted"))
 
 
 # ─── Scoped Stats ──────────────────────────────────────────────────────────────
@@ -184,7 +308,10 @@ def get_scoped_overview_stats(caller: TeacherOrAdminUser, db: DbDep):
     from app.db.models import Session as Sess
 
     # Build session base filter
-    sess_filter = Sess.user_id.in_(student_ids) if student_ids is not None else True
+    sess_filter = _scoped_session_filter(db, student_ids)
+    in_scope = (lambda s, i: True) if student_ids is None else (
+        lambda s, i: interaction_owner(s, i) in {str(x) for x in student_ids}
+    )
 
     total_sessions = db.scalar(
         select(func.count(Sess.id)).where(sess_filter)
@@ -193,7 +320,7 @@ def get_scoped_overview_stats(caller: TeacherOrAdminUser, db: DbDep):
     if student_ids is not None:
         total_participants = len(student_ids)
     else:
-        total_participants = db.scalar(select(func.count(User.id))) or 0
+        total_participants = db.scalar(select(func.count(User.id)).where(User.role == "participant")) or 0
 
     # Mode distribution
     sessions_by_mode: dict = {}
@@ -254,6 +381,8 @@ def get_scoped_overview_stats(caller: TeacherOrAdminUser, db: DbDep):
         if not s.card_sequence:
             continue
         for inter in s.card_sequence:
+            if not in_scope(s, inter):
+                continue
             phase = inter.get("phase")
             if not phase:
                 continue
@@ -318,7 +447,8 @@ def export_scoped_csv(caller: TeacherOrAdminUser, db: DbDep):
     from app.db.models import Session as Sess, Card
 
     student_ids = _get_student_ids(db, caller)
-    sess_filter = Sess.user_id.in_(student_ids) if student_ids is not None else True
+    sess_filter = _scoped_session_filter(db, student_ids)
+    ids = {str(x) for x in student_ids} if student_ids is not None else None
 
     all_cards = db.scalars(select(Card)).all()
     card_map = {str(c.id): {"question_text": c.question_text, "phase": c.phase} for c in all_cards}
@@ -334,10 +464,13 @@ def export_scoped_csv(caller: TeacherOrAdminUser, db: DbDep):
     rows = []
     for s in sessions:
         interactions = s.card_sequence or []
-        user_info = user_map.get(str(s.user_id), {}) if s.user_id else {}
         for i, inter in enumerate(interactions):
             if inter.get("type") == "phase_evaluation":
                 continue
+            owner = interaction_owner(s, inter)
+            if ids is not None and owner not in ids:
+                continue
+            user_info = user_map.get(owner, {}) if owner else {}
             card_id = str(inter.get("card_id", "")) if inter.get("card_id") else ""
             question_text = inter.get("question_text", "") or ""
             card_phase = inter.get("phase", "")
@@ -353,7 +486,7 @@ def export_scoped_csv(caller: TeacherOrAdminUser, db: DbDep):
                 "completed_at": s.completed_at.replace(tzinfo=None) if s.completed_at else None,
                 "pre_confidence": s.pre_confidence,
                 "post_confidence": s.post_confidence,
-                "user_id": str(s.user_id) if s.user_id else "anonymous",
+                "user_id": owner or "anonymous",
                 "user_email": user_info.get("email", ""),
                 "user_discipline": user_info.get("discipline", ""),
                 "user_niveau_etude": user_info.get("niveau_etude", ""),

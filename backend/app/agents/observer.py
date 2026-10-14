@@ -77,17 +77,9 @@ def run_observer(session_id: uuid.UUID, db: DbSession) -> None:
     events_data = []
     
     if llm is None:
-        # Fallback: simple rule-based mock logic if no API key is provided
-        logger.info("Observer: No LLM configured, using mock fallback.")
-        total_time = sum(inter.get("time_spent_seconds", 0) or 0 for inter in interactions)
-        if total_time > 300:
-            events_data.append({
-                "event_type": "stagnation",
-                "phase": interactions[-1].get("phase", "unknown"),
-                "indicator_key": "long_session",
-                "indicator_value": "The session lasted more than 5 minutes, indicating prolonged reflection or a difficulty.",
-                "confidence": 0.8
-            })
+        # No made-up indicators: they would be indistinguishable from real ones in research data
+        logger.info("Observer: No LLM configured, skipping analysis.")
+        return
     else:
         try:
             response = llm.invoke([
@@ -130,3 +122,15 @@ def run_observer(session_id: uuid.UUID, db: DbSession) -> None:
     except Exception as e:
         db.rollback()
         logger.error(f"Observer DB commit failed: {e}")
+
+
+def run_observer_in_background(session_id: uuid.UUID) -> None:
+    """BackgroundTasks entry point: the request's DB session is closed by the time this runs."""
+    from app.db.database import get_session_local
+    db = get_session_local()()
+    try:
+        run_observer(session_id, db)
+    except Exception as e:
+        logger.error(f"Observer failed for session {session_id}: {e}")
+    finally:
+        db.close()

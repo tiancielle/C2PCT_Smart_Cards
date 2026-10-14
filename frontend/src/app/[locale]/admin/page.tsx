@@ -46,6 +46,7 @@ interface Student {
   discipline: string | null
   niveau_etude: string | null
   linked_at: string
+  status: 'pending' | 'accepted'
 }
 
 const COLORS = ['#7c3aed', '#06b6d4', '#10b981', '#f59e0b', '#ec4899']
@@ -262,6 +263,13 @@ export default function AdminDashboardPage() {
                   >
                     {t('manage_workshops')}
                   </button>
+                  <button
+                    onClick={() => router.push(`/${locale}/admin/users`)}
+                    className="px-4 py-2 rounded-xl text-sm font-semibold transition-all"
+                    style={{ background: 'var(--bg-elevated)', color: 'var(--text-primary)', border: '1px solid var(--border-subtle)' }}
+                  >
+                    {t('manage_users')}
+                  </button>
                 </>
               )}
               {/* Role badge */}
@@ -471,10 +479,10 @@ export default function AdminDashboardPage() {
             >
               <div className="p-6 rounded-3xl mb-6" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
                 <h2 className="text-lg font-semibold mb-4" style={{ color: 'var(--text-primary)' }}>
-                  Add a Student by Email
+                  Invite a Student by Email
                 </h2>
                 <p className="text-sm mb-4" style={{ color: 'var(--text-muted)' }}>
-                  The student must already have a registered account. Once linked, their session data will appear in your dashboard.
+                  The student must already have a registered account. They get an invitation on their dashboard, and their session data appears here once they accept.
                 </p>
                 <form onSubmit={handleAddStudent} className="flex gap-3">
                   <input
@@ -497,7 +505,7 @@ export default function AdminDashboardPage() {
                     style={{ background: 'linear-gradient(135deg, #10b981, #059669)', boxShadow: '0 4px 14px rgba(16,185,129,0.3)' }}
                   >
                     <UserPlus size={16} />
-                    {addingStudent ? 'Adding…' : 'Add Student'}
+                    {addingStudent ? 'Sending…' : 'Send Invite'}
                   </button>
                 </form>
                 {studentError && (
@@ -530,7 +538,12 @@ export default function AdminDashboardPage() {
                         style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}
                       >
                         <div>
-                          <p className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>{student.email}</p>
+                          <p className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>
+                            {student.email}
+                            {student.status === 'pending' && (
+                              <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-500/15 text-amber-500">Pending</span>
+                            )}
+                          </p>
                           <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
                             {[student.discipline, student.niveau_etude].filter(Boolean).join(' · ') || 'No profile info'}
                             {' · '}Added {new Date(student.linked_at).toLocaleDateString()}
@@ -540,7 +553,7 @@ export default function AdminDashboardPage() {
                           onClick={() => handleRemoveStudent(student.id)}
                           className="p-2 rounded-xl transition-colors hover:bg-red-500/10"
                           style={{ color: 'var(--text-muted)' }}
-                          title="Remove student"
+                          title={student.status === 'pending' ? 'Cancel invitation' : 'Remove student'}
                         >
                           <Trash2 size={16} />
                         </button>

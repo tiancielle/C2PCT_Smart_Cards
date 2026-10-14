@@ -137,6 +137,12 @@
     "workshop_name_placeholder": "Nombre del taller...",
     "create": "Crear",
     "pending_invitations": "Invitaciones pendientes",
+    "decline": "Rechazar",
+    "leave": "Salir",
+    "my_teachers": "Mis docentes",
+    "teacher_invite_hint": "Quiere añadirte como estudiante. Verá tus datos de sesión.",
+    "teacher_linked_hint": "Puede ver tus datos de sesión",
+    "confirm_leave_teacher": "¿Dejar a {email}? Se te quitará de sus talleres. Tus datos de sesión se conservan.",
     "from_admin": "de {email}",
     "accept": "Aceptar",
     "my_workshops": "Mis talleres",
@@ -299,6 +305,9 @@
     "proceed_next": "Pasa a la siguiente carta o fase.",
     "another_card": "Siguiente carta →",
     "finish_term": "🏁 Finalizar",
+    "force_next_phase": "Forzar la siguiente fase",
+    "force_next_phase_confirm": "¿Pasar a todos a la siguiente fase ahora? Se omitirá a quienes no hayan respondido o votado.",
+    "force_next_phase_chat": "El docente pasó al grupo a la siguiente fase.",
     "waiting_answers": "Esperando respuestas... ({submitted} / {total})",
     "waiting_admin_next": "⏳ Esperando al administrador para avanzar al siguiente paso...",
     "group_chat_title": "💬 Chat de grupo",
@@ -326,6 +335,33 @@
     "loading": "Cargando datos...",
     "manage_cards": "Gestionar Tarjetas",
     "manage_workshops": "Administrar Talleres",
+    "manage_users": "Gestionar usuarios",
+    "users": {
+      "title": "Gestión de usuarios",
+      "back": "← Volver al panel",
+      "add_user": "Añadir usuario",
+      "edit_user": "Editar usuario",
+      "add": "Crear usuario",
+      "update": "Actualizar usuario",
+      "role": "Rol",
+      "country": "País",
+      "sessions": "Sesiones",
+      "created": "Creado",
+      "you": "tú",
+      "password_keep": "Déjalo vacío para mantener la contraseña actual",
+      "own_role_locked": "No puedes cambiar tu propio rol",
+      "search_placeholder": "Buscar por correo…",
+      "all_roles": "Todos los roles",
+      "no_users": "No se encontraron usuarios.",
+      "error_save": "Ocurrió un error al guardar el usuario.",
+      "error_delete": "Ocurrió un error al eliminar el usuario.",
+      "confirm_delete": "¿Eliminar a {email}? Los talleres que creó también se eliminarán. Sus datos de sesión se conservan pero anonimizados. Esta acción no se puede deshacer.",
+      "roles": {
+        "participant": "Participante",
+        "teacher": "Docente",
+        "admin": "Admin"
+      }
+    },
      "cards": {
       "title": "Gestión de Tarjetas",
       "edit_card": "Editar Tarjeta",
@@ -438,7 +474,10 @@
     "invite_new_member": "Invitar a un nuevo miembro",
     "email_placeholder": "Correo electrónico...",
     "send_invitation": "Enviar invitación",
-    "pending_invites": "Invitaciones pendientes"
+    "pending_invites": "Invitaciones pendientes",
+    "my_students": "Tus estudiantes",
+    "invite": "Invitar",
+    "no_students_to_invite": "Todos tus estudiantes ya están en este taller."
   }
 
 }

@@ -7,7 +7,7 @@ import { useTranslations, useLocale } from 'next-intl'
 import { motion } from 'framer-motion'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useSessionStore } from '@/store/useSessionStore'
-import { createSession, fetchWorkshops, fetchPendingInvitations, acceptInvitation, createWorkshop } from '@/lib/api'
+import { createSession, fetchWorkshops, fetchPendingInvitations, acceptInvitation, rejectInvitation, createWorkshop, fetchMyTeachers, respondToTeacher, type TeacherLink } from '@/lib/api'
 import { Sparkles, ThumbsUp, Brain, Users, FolderOpen } from 'lucide-react'
 
 export default function DashboardPage() {
@@ -19,6 +19,7 @@ export default function DashboardPage() {
 
   const [workshops, setWorkshops] = useState<any[]>([])
   const [invitations, setInvitations] = useState<any[]>([])
+  const [teachers, setTeachers] = useState<TeacherLink[]>([])
   const [isCreating, setIsCreating] = useState(false)
   const [newWorkshopName, setNewWorkshopName] = useState('')
   const [isHydrated, setIsHydrated] = useState(false)
@@ -39,6 +40,14 @@ export default function DashboardPage() {
     }
   }, [isHydrated, isAuthenticated, token])
 
+  // Poll so new invitations show up without refreshing
+  useEffect(() => {
+    if (!isHydrated || !token) return
+    const id = setInterval(() => { if (!document.hidden) loadWorkshops() }, 15000)
+    return () => clearInterval(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHydrated, token])
+
   async function loadWorkshops() {
     if (!token) return
     try {
@@ -58,6 +67,11 @@ export default function DashboardPage() {
     } catch (err) {
       console.error('Failed to load invitations:', err)
     }
+    try {
+      setTeachers(await fetchMyTeachers(token))
+    } catch (err) {
+      console.error('Failed to load teachers:', err)
+    }
   }
 
   async function handleCreateWorkshop(e: React.FormEvent) {
@@ -73,10 +87,21 @@ export default function DashboardPage() {
     }
   }
 
-  async function handleAcceptInvite(id: string) {
+  async function handleInvite(id: string, accept: boolean) {
     if (!token) return
     try {
-      await acceptInvitation(token, id)
+      await (accept ? acceptInvitation(token, id) : rejectInvitation(token, id))
+      loadWorkshops()
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
+  async function handleTeacher(link: TeacherLink, action: 'accept' | 'reject' | 'leave') {
+    if (!token) return
+    if (action === 'leave' && !confirm(t('confirm_leave_teacher', { email: link.teacher_email }))) return
+    try {
+      await respondToTeacher(token, link.teacher_id, action)
       loadWorkshops()
     } catch (err) {
       console.error(err)
@@ -325,6 +350,37 @@ export default function DashboardPage() {
                 </form>
               )}
 
+              {/* Teachers: pending invites + accepted links */}
+              {teachers.length > 0 && (
+                <div className="mb-6 space-y-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>{t('my_teachers')}</h4>
+                  {teachers.map(link => (
+                    <div key={link.teacher_id} className="flex items-center justify-between gap-2 p-3 rounded-xl text-sm" style={{ background: 'var(--bg-elevated)', border: `1px ${link.status === 'pending' ? 'dashed' : 'solid'} var(--border-subtle)` }}>
+                      <div className="min-w-0">
+                        <div className="font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{link.teacher_email}</div>
+                        <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                          {link.status === 'pending' ? t('teacher_invite_hint') : t('teacher_linked_hint')}
+                        </div>
+                      </div>
+                      {link.status === 'pending' ? (
+                        <div className="flex gap-2 shrink-0">
+                          <button onClick={() => handleTeacher(link, 'reject')} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: 'var(--bg-surface)', color: 'var(--text-secondary)', border: '1px solid var(--border-subtle)' }}>
+                            {t('decline')}
+                          </button>
+                          <button onClick={() => handleTeacher(link, 'accept')} className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: '#10b981' }}>
+                            {t('accept')}
+                          </button>
+                        </div>
+                      ) : (
+                        <button onClick={() => handleTeacher(link, 'leave')} className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold text-red-500 hover:bg-red-500/10">
+                          {t('leave')}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {/* Pending Invitations */}
               {invitations.length > 0 && (
                 <div className="mb-6 space-y-2">
@@ -335,9 +391,14 @@ export default function DashboardPage() {
                         <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>{inv.workshop_name}</div>
                         <div className="text-xs" style={{ color: 'var(--text-muted)' }}>{t('from_admin', { email: inv.admin_email })}</div>
                       </div>
-                      <button onClick={() => handleAcceptInvite(inv.id)} className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: '#10b981' }}>
-                        {t('accept')}
-                      </button>
+                      <div className="flex gap-2">
+                        <button onClick={() => handleInvite(inv.id, false)} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: 'var(--bg-surface)', color: 'var(--text-secondary)', border: '1px solid var(--border-subtle)' }}>
+                          {t('decline')}
+                        </button>
+                        <button onClick={() => handleInvite(inv.id, true)} className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={{ background: '#10b981' }}>
+                          {t('accept')}
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>

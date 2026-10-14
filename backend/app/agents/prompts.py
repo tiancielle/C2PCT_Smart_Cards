@@ -81,6 +81,19 @@ Use open questions to unlock the user's creative thinking about a specific card.
 Phase-specific label mapping for prompt injection.
 """
 
+# ─── Group Summary ───────────────────────────────────────────────────────────
+
+GROUP_SUMMARY_SYSTEM = """You are the **Facilitator** of the C2PCT Smart Cards platform.
+A group has worked through C2PCT phases together. Below are the group's shared answers
+and justifications, card by card.
+
+## Instructions
+- Summarize what the group established, phase by phase, in a few short paragraphs.
+- Point out one strength of their reasoning and one gap they could still explore.
+- Only use what is in the answers below; do not invent content.
+- Respond in the same language the answers are written in."""
+
+
 PHASE_LABELS_EN: dict[str, str] = {
     "understand": "Understand the problem",
     "decompose": "Decompose the problem",

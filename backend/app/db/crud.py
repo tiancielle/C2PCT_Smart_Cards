@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session as DBSession
 
-from app.db.models import Session
+from app.db.models import Session, SessionStatus
 from app.schemas.session import CardInteraction
 
 
@@ -22,14 +22,6 @@ def create_session(db: DBSession, scenario_type: str | None = None, user_id: uui
     If user_id is provided (authenticated user), the session is linked to them.
     """
     new_session = Session(scenario_type=scenario_type, user_id=user_id)
-    db.add(new_session)
-    db.commit()
-    db.refresh(new_session)
-    return new_session
-
-
-def create_group_session(db: DBSession) -> Session:
-    new_session = Session(mode="group")
     db.add(new_session)
     db.commit()
     db.refresh(new_session)
@@ -54,9 +46,10 @@ def complete_session(
     so writing to JSONB is safe.
     """
     session.card_sequence = [
-        interaction.model_dump(mode="json") for interaction in interactions
+        interaction.model_dump(mode="json", exclude={"user_id"}) for interaction in interactions
     ]
     session.completed_at = datetime.now(timezone.utc)
+    session.status = SessionStatus.COMPLETED.value
     db.commit()
     db.refresh(session)
     return session

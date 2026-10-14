@@ -137,6 +137,12 @@
     "workshop_name_placeholder": "Workshop Name...",
     "create": "Create",
     "pending_invitations": "Pending Invitations",
+    "decline": "Decline",
+    "leave": "Leave",
+    "my_teachers": "My Teachers",
+    "teacher_invite_hint": "Wants to add you as a student. They will see your session data.",
+    "teacher_linked_hint": "Can see your session data",
+    "confirm_leave_teacher": "Leave {email}? You will be removed from their workshops. Your session data is kept.",
     "from_admin": "from {email}",
     "accept": "Accept",
     "my_workshops": "My Workshops",
@@ -299,6 +305,9 @@
     "proceed_next": "Proceed to the next card or phase.",
     "another_card": "Next Card →",
     "finish_term": "🏁 Finish",
+    "force_next_phase": "Force next phase",
+    "force_next_phase_confirm": "Move everyone to the next phase now? Students who haven't answered or voted will be skipped.",
+    "force_next_phase_chat": "The teacher moved the group to the next phase.",
     "waiting_answers": "Waiting for answers... ({submitted} / {total})",
     "waiting_admin_next": "⏳ Waiting for administrator to move to the next step...",
     "group_chat_title": "💬 Group Discussion",
@@ -326,6 +335,33 @@
     "loading": "Loading data...",
     "manage_cards": "Manage Cards",
     "manage_workshops": "Manage Workshops",
+    "manage_users": "Manage Users",
+    "users": {
+      "title": "User Management",
+      "back": "← Back to dashboard",
+      "add_user": "Add New User",
+      "edit_user": "Edit User",
+      "add": "Create User",
+      "update": "Update User",
+      "role": "Role",
+      "country": "Country",
+      "sessions": "Sessions",
+      "created": "Created",
+      "you": "you",
+      "password_keep": "Leave blank to keep current password",
+      "own_role_locked": "You cannot change your own role",
+      "search_placeholder": "Search by email…",
+      "all_roles": "All roles",
+      "no_users": "No users found.",
+      "error_save": "An error occurred while saving the user.",
+      "error_delete": "An error occurred while deleting the user.",
+      "confirm_delete": "Delete {email}? Workshops they created will be deleted too. Their session data is kept but anonymised. This cannot be undone.",
+      "roles": {
+        "participant": "Participant",
+        "teacher": "Teacher",
+        "admin": "Admin"
+      }
+    },
      "cards": {
       "title": "Card Management",
       "edit_card": "Edit Card",
@@ -438,7 +474,10 @@
     "invite_new_member": "Invite New Member",
     "email_placeholder": "Email address...",
     "send_invitation": "Send Invitation",
-    "pending_invites": "Pending Invites"
+    "pending_invites": "Pending Invites",
+    "my_students": "Your students",
+    "invite": "Invite",
+    "no_students_to_invite": "All your students are already in this workshop."
   }
 
 }

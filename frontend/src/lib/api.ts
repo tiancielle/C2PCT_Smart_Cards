@@ -10,7 +10,15 @@ import type {
   CompleteSessionResponse,
 } from '@/types'
 
+import { useAuthStore } from '@/store/useAuthStore'
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
+
+/** Bearer header for the signed-in user (empty for guests) — session endpoints check ownership. */
+export function authHeader(): Record<string, string> {
+  const token = useAuthStore.getState().token
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 export enum ActionTakenEnum {
@@ -80,7 +88,7 @@ export async function completeSession(
 
   const res = await fetch(`${API_URL}/api/sessions/${sessionId}/complete`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
     body: JSON.stringify(payload),
   })
 
@@ -99,7 +107,7 @@ export async function completeSession(
 export async function fetchSessionResults(sessionId: string): Promise<unknown> {
   const res = await fetch(`${API_URL}/api/sessions/${sessionId}/results`, {
     method: 'GET',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
   })
   if (!res.ok) {
     throw new Error(`Failed to fetch session results: ${res.status} ${res.statusText}`)
@@ -113,6 +121,7 @@ export async function uploadAudio(sessionId: string, file: File): Promise<unknow
   
   const res = await fetch(`${API_URL}/api/sessions/${sessionId}/audio`, {
     method: 'POST',
+    headers: authHeader(),
     body: formData, // Do not set Content-Type, browser will set it with boundary
   })
   
@@ -128,7 +137,7 @@ export async function getFacilitatorMessage(
 ): Promise<{ message: string }> {
   const res = await fetch(`${API_URL}/api/sessions/${sessionId}/agent/facilitator`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeader() },
     body: JSON.stringify({ current_phase: currentPhase }),
   })
   if (!res.ok) throw new Error(`Failed to get Facilitator message`)
@@ -245,6 +254,40 @@ export async function acceptInvitation(token: string, inviteId: string) {
   })
   if (!res.ok) throw new Error('Failed to accept invitation')
   return res.json()
+}
+
+export async function rejectInvitation(token: string, inviteId: string) {
+  const res = await fetch(`${API_URL}/api/workshops/invitations/${inviteId}/reject`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` }
+  })
+  if (!res.ok) throw new Error('Failed to reject invitation')
+}
+
+// ─── Teacher links (student side) ─────────────────────────────────────────────
+
+export interface TeacherLink {
+  teacher_id: string
+  teacher_email: string
+  status: 'pending' | 'accepted'
+  linked_at: string
+}
+
+export async function fetchMyTeachers(token: string): Promise<TeacherLink[]> {
+  const res = await fetch(`${API_URL}/api/teacher/my-teachers`, {
+    headers: { Authorization: `Bearer ${token}` }
+  })
+  if (!res.ok) throw new Error('Failed to fetch teachers')
+  return res.json()
+}
+
+export async function respondToTeacher(token: string, teacherId: string, action: 'accept' | 'reject' | 'leave') {
+  const url = `${API_URL}/api/teacher/my-teachers/${teacherId}` + (action === 'leave' ? '' : `/${action}`)
+  const res = await fetch(url, {
+    method: action === 'leave' ? 'DELETE' : 'POST',
+    headers: { Authorization: `Bearer ${token}` }
+  })
+  if (!res.ok) throw new Error(`Failed to ${action} teacher`)
 }
 
 export async function startWorkshopSession(token: string, workshopId: string) {
