@@ -5,14 +5,22 @@ Row types:
   individual_answer → a participant's own answer to a card (solo or group session)
   group_answer      → the group's shared answer to a card (group sessions only)
 
+Participants are pseudonymous: `participant_code` is a stable one-way code (same person →
+same code across sessions) that can't be traced back to the account, so students can answer
+freely. No emails or account IDs are exported.
+
 Session-level evaluations (confidence, satisfaction, cognitive load, reflection) only exist
 for individual sessions; they are left blank on group rows rather than showing the host's.
 """
+
+import hashlib
+import hmac
 
 import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DBSession
 
+from app.core.config import settings
 from app.db.models import Card, Session, SessionParticipants, User, Workshop
 
 COLUMNS = [
@@ -20,7 +28,7 @@ COLUMNS = [
     "session_id", "session_mode", "session_status", "scenario_type", "workshop_id", "workshop_name",
     "session_created_at", "session_completed_at", "session_duration_minutes",
     # Participant
-    "row_type", "user_id", "user_email", "user_role", "user_discipline", "user_niveau_etude",
+    "row_type", "participant_code", "user_role", "user_discipline", "user_niveau_etude",
     "user_experience_ia", "user_experience_recherche", "user_pays", "user_langue", "joined_session_at",
     # Card
     "card_index", "card_id", "card_phase", "card_question_text", "answered_at",
@@ -32,6 +40,12 @@ COLUMNS = [
     "phase_perceived_difficulty", "pre_confidence", "post_confidence", "post_satisfaction",
     "post_cognitive_load", "transition_reflection",
 ]
+
+
+def participant_code(user_id: str) -> str:
+    """Keyed hash: stable per person, not reversible without the server secret (SECRET_KEY)."""
+    digest = hmac.new(settings.SECRET_KEY.encode(), user_id.encode(), hashlib.sha256).hexdigest()
+    return f"P-{digest[:10]}"
 
 
 def _naive(dt):
@@ -117,8 +131,7 @@ def build_export_dataframe(db: DBSession, session_filter=True) -> pd.DataFrame:
                 user = users.get(owner) if owner else None
                 row.update(
                     row_type="individual_answer",
-                    user_id=owner or ("unknown" if is_group else "anonymous"),
-                    user_email=user.email if user else None,
+                    participant_code=participant_code(owner) if owner else ("unknown" if is_group else "guest"),
                     user_role=user.role if user else None,
                     user_discipline=user.discipline if user else None,
                     user_niveau_etude=user.niveau_etude if user else None,

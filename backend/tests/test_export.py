@@ -65,7 +65,8 @@ def test_admin_gets_every_row_with_full_columns(client: TestClient, db: DBSessio
     assert len(df) == 4  # group member answer + group answer + other workshop's group answer + personal answer
 
     member = df[(df.session_id == str(group.id)) & (df.row_type == "individual_answer")].iloc[0]
-    assert member.user_email == student.email and member.user_langue == "fr"
+    assert member.participant_code.startswith("P-") and member.user_langue == "fr"
+    assert student.email not in df.to_csv() and str(student.id) not in df.to_csv()  # nothing identifying
     assert member.user_experience_ia == "beginner" and member.workshop_name == "Class A"
     assert pd.notna(member.joined_session_at)
     assert pd.isna(member.pre_confidence)  # group rows never show the host's evaluations
@@ -104,5 +105,11 @@ def test_legacy_rows_are_not_misattributed(client: TestClient, db: DBSession) ->
     db.commit()
 
     row = _csv(client, "/api/admin/export/csv", _auth(client, admin.email)).iloc[0]
-    assert row.user_id == "unknown" and pd.isna(row.user_email)
+    assert row.participant_code == "unknown"
     assert row.session_status == "completed"
+
+
+def test_participant_code_is_stable_and_distinct() -> None:
+    from app.api.export import participant_code
+    a, b = str(uuid.uuid4()), str(uuid.uuid4())
+    assert participant_code(a) == participant_code(a) != participant_code(b)
