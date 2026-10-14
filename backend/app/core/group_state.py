@@ -76,6 +76,15 @@ class GroupStateStore:
                 logger.warning(f"Redis write failed for group state, using memory: {e}")
         self._local[session_id] = state
 
+    async def delete(self, session_id: str) -> None:
+        if redis_manager._is_connected and redis_manager.redis:
+            try:
+                await redis_manager.redis.delete(f"group_state:{session_id}")
+            except Exception as e:
+                logger.warning(f"Redis delete failed for group state: {e}")
+        self._local.pop(session_id, None)
+        self._locks.pop(session_id, None)
+
 
 group_state_store = GroupStateStore()
 

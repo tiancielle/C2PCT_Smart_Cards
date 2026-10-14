@@ -33,21 +33,24 @@ def _group(db: DBSession):
 
 
 class TestGroupCompletion:
-    def test_every_member_is_saved(self, client: TestClient, db: DBSession) -> None:
+    def test_every_member_is_saved_incrementally(self, client: TestClient, db: DBSession) -> None:
         sid, a, b, _ = _group(db)
         ha, hb = _auth(client, a.email), _auth(client, b.email)
 
         assert _complete(client, sid, ha).status_code == 200
         assert _complete(client, sid, hb).status_code == 200
-        assert _complete(client, sid, ha).status_code == 409  # no double submit
+        # Saves are incremental: a's next save replaces their previous one
+        payload = {"interactions": [_make_interaction(str(uuid.uuid4())) for _ in range(2)]}
+        assert client.post(f"/api/sessions/{sid}/complete", json=payload, headers=ha).status_code == 200
 
         db.expire_all()
         s = db.get(Session, sid)
-        assert s.status == "completed"
-        assert sorted(i["user_id"] for i in s.card_sequence) == sorted([str(a.id), str(b.id)])
+        assert s.status == "active"  # only the live session closes it, when the group finishes
+        owners = [i["user_id"] for i in s.card_sequence]
+        assert owners.count(str(a.id)) == 2 and owners.count(str(b.id)) == 1
 
         own = client.get(f"/api/sessions/{sid}/results", headers=ha).json()["interactions"]
-        assert [i["user_id"] for i in own] == [str(a.id)]
+        assert [i["user_id"] for i in own] == [str(a.id)] * 2
 
     def test_non_members_are_rejected(self, client: TestClient, db: DBSession) -> None:
         sid, _, _, outsider = _group(db)

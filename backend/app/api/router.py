@@ -266,52 +266,50 @@ def complete_session(
     session = _get_authorized_session(db, session_id, current_user)
 
     if session.workshop_id:
-        # Group session: every member submits their own interactions, tagged with their user_id
-        sequence = list(session.card_sequence or [])
-        if any(item.get("user_id") == str(current_user.id) for item in sequence):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="You have already submitted your answers for this session.",
-            )
-        sequence += [
-            {**i.model_dump(mode="json"), "user_id": str(current_user.id)} for i in payload.interactions
-        ]
+        # Group session: members save after every card, so leaving early loses nothing.
+        # Each save replaces that member's previous one. The live session (ws_router) marks
+        # the session completed and runs the Observer when the group actually finishes.
+        uid = str(current_user.id)
+        sequence = [item for item in (session.card_sequence or []) if item.get("user_id") != uid]
+        sequence += [{**i.model_dump(mode="json"), "user_id": uid} for i in payload.interactions]
         session.card_sequence = sequence
-        session.completed_at = session.completed_at or datetime.now(timezone.utc)
-        session.status = SessionStatus.COMPLETED.value
         db.commit()
-        completed = session
-    else:
-        if session.completed_at is not None:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"Session {session_id} has already been completed.",
-            )
+        return CompleteSessionResponse(
+            session_id=session.id,
+            completed_at=session.completed_at,
+            interaction_count=len(payload.interactions),
+        )
 
-        completed = crud.complete_session(db, session, payload.interactions)
+    if session.completed_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Session {session_id} has already been completed.",
+        )
 
-        # Store post-session evaluation fields
-        if payload.post_confidence is not None:
-            completed.post_confidence = payload.post_confidence
-        if payload.post_satisfaction is not None:
-            completed.post_satisfaction = payload.post_satisfaction
-        if payload.post_cognitive_load is not None:
-            completed.post_cognitive_load = payload.post_cognitive_load
-        if payload.transition_reflection is not None:
-            completed.transition_reflection = payload.transition_reflection
+    completed = crud.complete_session(db, session, payload.interactions)
 
-        # Embed phase evaluations into the card sequence JSONB as a special entry
-        if payload.phase_evaluations:
-            sequence = completed.card_sequence or []
-            for pe in payload.phase_evaluations:
-                sequence.append({
-                    "type": "phase_evaluation",
-                    "phase": pe.phase,
-                    "perceived_difficulty": pe.perceived_difficulty,
-                })
-            completed.card_sequence = sequence
+    # Store post-session evaluation fields
+    if payload.post_confidence is not None:
+        completed.post_confidence = payload.post_confidence
+    if payload.post_satisfaction is not None:
+        completed.post_satisfaction = payload.post_satisfaction
+    if payload.post_cognitive_load is not None:
+        completed.post_cognitive_load = payload.post_cognitive_load
+    if payload.transition_reflection is not None:
+        completed.transition_reflection = payload.transition_reflection
 
-        db.commit()
+    # Embed phase evaluations into the card sequence JSONB as a special entry
+    if payload.phase_evaluations:
+        sequence = completed.card_sequence or []
+        for pe in payload.phase_evaluations:
+            sequence.append({
+                "type": "phase_evaluation",
+                "phase": pe.phase,
+                "perceived_difficulty": pe.perceived_difficulty,
+            })
+        completed.card_sequence = sequence
+
+    db.commit()
 
     # Extract cognitive indicators after the response is sent (LLM calls are slow)
     background_tasks.add_task(run_observer_in_background, completed.id)

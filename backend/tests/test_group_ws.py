@@ -172,3 +172,22 @@ def test_kick_closes_only_matching_sockets():
     mgr._meta = {target: ("u1", "w1"), same_user_other_ws: ("u1", "w2"), other_user: ("u2", "w1")}
     anyio.run(mgr._on_control, '{"action": "kick", "user_id": "u1", "workshop_ids": ["w1"]}')
     assert (target.closed, same_user_other_ws.closed, other_user.closed) == (True, False, False)
+
+
+def test_finishing_the_last_phase_closes_the_session(client, room, db, monkeypatch):
+    monkeypatch.setattr("app.api.ws_router.OBSERVER_GRACE_SECONDS", 0)
+    ws_t, t, _ = _connect(client, room, "t")
+    for _ in range(7):  # force through all 7 phases
+        t.send_json({"action": "next_phase", "force": True})
+        _until(t, "next_phase")
+    assert _state_where(t, lambda s: s["completed"])
+    ws_t.__exit__(None, None, None)
+
+    db.expire_all()
+    s = db.get(Session, __import__("uuid").UUID(room["s"]))
+    assert s.status == "completed" and s.completed_at is not None
+    for _ in range(50):  # the server's disconnect cleanup runs just after the socket closes
+        if room["s"] not in group_state_store._local:
+            break
+        __import__("time").sleep(0.05)
+    assert room["s"] not in group_state_store._local  # finished + empty → freed

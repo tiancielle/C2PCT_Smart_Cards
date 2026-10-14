@@ -174,7 +174,7 @@ class CompleteSessionResponse(BaseModel):
     """Response body for POST /api/sessions/{session_id}/complete."""
 
     session_id: uuid.UUID
-    completed_at: datetime
+    completed_at: datetime | None  # None while a group session is still running
     interaction_count: int = Field(
         ..., description="Number of interactions stored in the JSONB column."
     )

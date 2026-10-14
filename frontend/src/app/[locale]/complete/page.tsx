@@ -76,7 +76,8 @@ export default function CompletePage() {
       setHasSubmittedEvals(true)
     } catch (e: any) {
       if (e.message?.includes('409') || e.message?.includes('already been completed')) {
-        router.push(`/${locale}/complete/results`)
+        // Already saved (double submit / refresh) — just show the results
+        setHasSubmittedEvals(true)
       } else {
         console.error('Error completing session in handleSubmitEvals:', e)
         setError(t('save_error', { fallback: 'Erreur lors de la sauvegarde. Veuillez réessayer.' }))

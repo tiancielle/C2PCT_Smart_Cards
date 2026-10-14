@@ -343,6 +343,12 @@ export default function GroupPage() {
       ai_synthesis: null,
     }
     useGroupSessionStore.setState(s => ({ userInteractions: [...s.userInteractions, interaction] }))
+    // Save after every card (each save replaces this member's previous one), so leaving early loses nothing
+    if (sessionId) {
+      completeSession(sessionId, useGroupSessionStore.getState().userInteractions, []).catch(e => {
+        console.error('Failed to save group answers', e)
+      })
+    }
 
     sendMessage('chat', { content: `✅ ${user?.email ?? t('participant')} ${t('participant_submitted_chat')}` })
     sendMessage('submit_answer')

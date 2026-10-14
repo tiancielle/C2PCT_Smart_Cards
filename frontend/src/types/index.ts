@@ -62,7 +62,7 @@ export interface SessionCreateResponse {
 
 export interface CompleteSessionResponse {
   session_id: string
-  completed_at: string
+  completed_at: string | null  // null while a group session is still running
   interaction_count: number
 }
 

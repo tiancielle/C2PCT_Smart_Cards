@@ -2,8 +2,10 @@ import asyncio
 import json
 import logging
 import uuid
+from datetime import datetime, timezone
 from urllib.parse import unquote
 
+import anyio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
 
 from app.core import group_state as gs
@@ -11,13 +13,17 @@ from app.core.group_state import group_state_store, public_state
 from app.core.security import verify_access_token
 from app.core.ws_manager import ws_manager
 from app.db.database import get_session_local
-from app.db.models import Session, SessionParticipants, User, Workshop, WorkshopParticipant
+from app.db.models import Session, SessionParticipants, SessionStatus, User, Workshop, WorkshopParticipant
+from sqlalchemy.exc import IntegrityError
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/ws", tags=["WebSockets"])
 
 AUTH_TIMEOUT_SECONDS = 10
+# Members save their last card right after the final broadcast; give those saves time to land
+OBSERVER_GRACE_SECONDS = 30
+_background_tasks: set[asyncio.Task] = set()
 
 
 async def _read_token(websocket: WebSocket, token: str | None) -> str | None:
@@ -52,7 +58,10 @@ def _authorize(user_id: str, workshop_id: str, session_id: str | None) -> dict |
             # Attendance record (when each member joined) for research
             if db.get(SessionParticipants, (session_uuid, user_uuid)) is None:
                 db.add(SessionParticipants(session_id=session_uuid, user_id=user_uuid))
-                db.commit()
+                try:
+                    db.commit()
+                except IntegrityError:
+                    db.rollback()  # another tab recorded it at the same moment
         is_host = workshop.admin_id == user_uuid
         return {"is_host": is_host, "can_force": is_host and user.role in ("teacher", "admin")}
     finally:
@@ -70,7 +79,8 @@ async def workshop_websocket_endpoint(
 
     payload = verify_access_token(await _read_token(websocket, token) or "")
     user_id = payload.get("sub") if payload else None
-    access = _authorize(user_id, workshop_id, session_id) if user_id else None
+    # Sync DB work off the event loop, so other live sessions don't stall meanwhile
+    access = await anyio.to_thread.run_sync(_authorize, user_id, workshop_id, session_id) if user_id else None
     if not access:
         await websocket.close(code=1008)
         return
@@ -82,6 +92,32 @@ async def workshop_websocket_endpoint(
 
 
 # ─── Server-authoritative group session ───────────────────────────────────────
+
+def _mark_completed(session_id: str) -> None:
+    db = get_session_local()()
+    try:
+        session = db.get(Session, uuid.UUID(session_id))
+        if session and session.status != SessionStatus.COMPLETED.value:
+            session.status = SessionStatus.COMPLETED.value
+            session.completed_at = datetime.now(timezone.utc)
+            db.commit()
+    finally:
+        db.close()
+
+
+async def _finish_session(session_id: str) -> None:
+    """The group finished: close the session, then analyse everyone's answers once."""
+    from app.agents.observer import run_observer_in_background
+
+    await anyio.to_thread.run_sync(_mark_completed, session_id)
+
+    async def observe_later():
+        await asyncio.sleep(OBSERVER_GRACE_SECONDS)
+        await anyio.to_thread.run_sync(run_observer_in_background, uuid.UUID(session_id))
+    task = asyncio.create_task(observe_later())
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
+
 
 async def _update(session_id: str, mutate):
     """Apply mutate(state) under the session lock. Returns mutate's result, or the state if it returned None."""
@@ -139,12 +175,17 @@ async def _run_session(websocket: WebSocket, workshop_id: str, session_id: str, 
                 vote_result["result"] = gs.resolve_votes(state)
         state = await _update(session_id, leave)
         await _after_vote(session_id, vote_result.get("result"))
-        await _broadcast_state(session_id, state)
+        if state["completed"] and not state["online"]:
+            await group_state_store.delete(session_id)  # finished and empty: free the memory
+        else:
+            await _broadcast_state(session_id, state)
 
 
 async def _after_vote(session_id: str, result: str | None) -> None:
     if result == "accepted":
         await ws_manager.broadcast(session_id, {"action": "next_phase"})
+        if (await group_state_store.get(session_id))["completed"]:
+            await _finish_session(session_id)
     elif result == "rejected":
         await ws_manager.broadcast(session_id, {"action": "reject_justification"})
 
@@ -189,7 +230,10 @@ async def _handle_action(session_id: str, user_id: str, access: dict, data: dict
             return False
         if await _update(session_id, advance) is True:
             await ws_manager.broadcast(session_id, {"action": "next_phase"})
-            await _broadcast_state(session_id, await group_state_store.get(session_id))
+            state = await group_state_store.get(session_id)
+            if state["completed"]:
+                await _finish_session(session_id)
+            await _broadcast_state(session_id, state)
 
     elif action == "start_justification" and is_host:
         await _broadcast_state(session_id, await _update(session_id, lambda s: s.update(stage="justifying")))
