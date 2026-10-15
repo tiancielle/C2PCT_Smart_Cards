@@ -318,7 +318,7 @@ export default function CompletePage() {
             fontFamily: 'var(--font-display)',
           }}
         >
-          {isAuthenticated ? `← ${tNav('dashboard', { fallback: 'Tableau de bord' })}` : t('start_over')}
+          {isAuthenticated ? `← ${tNav('dashboard')}` : t('start_over')}
         </motion.button>
 
         <motion.p

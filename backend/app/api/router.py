@@ -344,7 +344,7 @@ async def get_facilitator_message(
 ):
     _get_authorized_session(db, session_id, current_user)
 
-    msg = await generate_facilitator_message(payload.current_phase)
+    msg = await generate_facilitator_message(payload.current_phase, payload.locale)
     return FacilitatorResponse(message=msg)
 
 
@@ -359,7 +359,7 @@ from app.schemas.session import GroupSummaryResponse
     summary="Generate a collective summary via AI for the group session",
 )
 async def summarize_group_session(
-    group_id: uuid.UUID, db: DbDep, current_user: OptionalUser = None
+    group_id: uuid.UUID, db: DbDep, current_user: OptionalUser = None, locale: str = "en"
 ) -> GroupSummaryResponse:
     from app.agents.nodes import generate_group_summary
     from app.core.group_state import group_state_store
@@ -371,7 +371,7 @@ async def summarize_group_session(
         "answer": state["shared_answer"],
         "justification": state["justification"],
     }]
-    return GroupSummaryResponse(group_id=group_id, ai_synthesis=await generate_group_summary(history))
+    return GroupSummaryResponse(group_id=group_id, ai_synthesis=await generate_group_summary(history, locale))
 
 
 # ─── GET /api/sessions/{session_id}/results ───────────────────────────────────

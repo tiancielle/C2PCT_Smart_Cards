@@ -1,5 +1,6 @@
 {
   "nav": {
+    "dashboard": "Tableau de bord",
     "back": "← C2PCT",
     "home": "Accueil",
     "all_decks": "Tous les jeux",
@@ -424,6 +425,12 @@
     "confirm_btn": "C'est parti !"
   },
   "chat": {
+    "use_strategy": "Ajouter à mon jeu",
+    "added": "Ajoutée au jeu",
+    "socratic_dialogue": "Dialogue socratique",
+    "reply_placeholder": "Votre réponse… (Entrée pour envoyer)",
+    "saving": "Enregistrement…",
+    "got_it": "J'ai compris, merci !",
     "coach_title": "Chat avec le Coach",
     "coach_description": "Demandez au coach IA des conseils ou des commentaires sur votre raisonnement.",
     "creativity_title": "Créer un Chat",

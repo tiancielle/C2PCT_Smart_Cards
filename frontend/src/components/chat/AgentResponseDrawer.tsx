@@ -141,7 +141,7 @@ export default function AgentResponseDrawer({
                 <span className="text-2xl">{theme.icon}</span>
                 <div>
                   <h2 className="font-bold text-lg leading-tight">{theme.title}</h2>
-                  <p className="text-xs opacity-80">Dialogue Socratique</p>
+                  <p className="text-xs opacity-80">{t('socratic_dialogue')}</p>
                 </div>
               </div>
               <button
@@ -232,7 +232,7 @@ export default function AgentResponseDrawer({
                   value={input}
                   onChange={e => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  placeholder="Votre réponse… (Entrée pour envoyer)"
+                  placeholder={t('reply_placeholder')}
                   disabled={sending}
                   className="flex-1 resize-none rounded-xl px-3 py-2.5 text-sm outline-none transition-all"
                   style={{
@@ -262,7 +262,7 @@ export default function AgentResponseDrawer({
                   boxShadow: '0 2px 12px rgba(16, 185, 129, 0.3)',
                 }}
               >
-                {concluding ? 'Enregistrement…' : '✓ J\'ai compris, merci !'}
+                {concluding ? t('saving') : `✓ ${t('got_it')}`}
               </button>
             </div>
           </motion.div>

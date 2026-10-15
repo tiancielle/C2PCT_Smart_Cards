@@ -21,7 +21,7 @@ Welcome the user to a new phase of their problem-solving journey. Introduce the 
 - Briefly explain what the user should focus on during this phase.
 - End with a motivating remark.
 - Keep it under 3-4 sentences.
-- Respond in the same language the user is using."""
+- Respond in {language}, the language of the user's interface."""
 
 
 # ─── Cognitive Coach (Socratic Dialogue) ─────────────────────────────────────
@@ -49,7 +49,7 @@ Ask one well-chosen question at a time to help the user think more deeply.
 - If this is the first message (no history), open with a question that helps the user apply the "{strategy_name}" strategy.
 - Keep your message to 2-3 sentences maximum (context + one question).
 - Be warm, curious, and encouraging in tone.
-- Respond in the same language the user is using."""
+- Respond in {language}, the language of the user's interface."""
 
 
 # ─── Creativity Agent (Socratic Dialogue) ────────────────────────────────────
@@ -74,7 +74,7 @@ Use open questions to unlock the user's creative thinking about a specific card.
 - Do NOT suggest a solution or give a direct creative idea — only questions.
 - Keep your message to 2-3 sentences maximum (brief framing + one question).
 - Be enthusiastic and intellectually stimulating.
-- Respond in the same language the user is using."""
+- Respond in {language}, the language of the user's interface."""
 
 
 """
@@ -91,7 +91,15 @@ and justifications, card by card.
 - Summarize what the group established, phase by phase, in a few short paragraphs.
 - Point out one strength of their reasoning and one gap they could still explore.
 - Only use what is in the answers below; do not invent content.
-- Respond in the same language the answers are written in."""
+- Respond in {language}, the language of the user's interface."""
+
+
+LANGUAGE_NAMES = {"en": "English", "fr": "French", "es": "Spanish", "ar": "Arabic"}
+
+
+def language_name(locale: str | None) -> str:
+    """UI locale (en/fr/es/ar) → language name for prompts. Defaults to English."""
+    return LANGUAGE_NAMES.get((locale or "en")[:2], "English")
 
 
 PHASE_LABELS_EN: dict[str, str] = {

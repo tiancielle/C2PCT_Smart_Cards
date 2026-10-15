@@ -62,6 +62,7 @@
 }
   },
   "auth": {
+    "field_of_study": "Campo de estudio",
     "login_title": "Bienvenido de vuelta",
     "login_subtitle": "Inicia sesión para acceder a tu historial",
     "register_title": "Crea tu cuenta",
@@ -416,6 +417,12 @@
     "confirm_btn": "¡Vamos!"
   },
   "chat": {
+    "use_strategy": "Añadir a mi mazo",
+    "added": "Añadida al mazo",
+    "socratic_dialogue": "Diálogo socrático",
+    "reply_placeholder": "Tu respuesta… (Enter para enviar)",
+    "saving": "Guardando…",
+    "got_it": "¡Entendido, gracias!",
     "coach_title": "Chat con el Coach",
     "coach_description": "Pregunta al coach de IA por orientación o retroalimentación sobre tu razonamiento.",
     "creativity_title": "Crear Chat",

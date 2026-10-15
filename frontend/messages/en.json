@@ -1,5 +1,6 @@
 {
   "nav": {
+    "dashboard": "Dashboard",
     "back": "← C2PCT",
     "home": "Home",
     "all_decks": "All decks",
@@ -416,6 +417,12 @@
     "confirm_btn": "Let's go!"
   },
   "chat": {
+    "use_strategy": "Add to my deck",
+    "added": "Added to deck",
+    "socratic_dialogue": "Socratic dialogue",
+    "reply_placeholder": "Your answer… (Enter to send)",
+    "saving": "Saving…",
+    "got_it": "Got it, thanks!",
     "coach_title": "Coach Chat",
     "coach_description": "Ask the AI coach for guidance or feedback on your reasoning.",
     "creativity_title": "Create Chat",

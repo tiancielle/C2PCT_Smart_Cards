@@ -113,3 +113,16 @@ def test_participant_code_is_stable_and_distinct() -> None:
     from app.api.export import participant_code
     a, b = str(uuid.uuid4()), str(uuid.uuid4())
     assert participant_code(a) == participant_code(a) != participant_code(b)
+
+
+def test_teacher_without_sessions_sees_no_insights(client: TestClient, db: DBSession) -> None:
+    from app.db.models import CognitiveEvent
+    other = _make_user(db, "o@example.com")
+    s = Session(user_id=other.id)
+    db.add(s)
+    db.flush()
+    db.add(CognitiveEvent(session_id=s.id, event_type="bias_detected", indicator_key="k", confidence=0.9))
+    db.commit()
+    teacher = _make_user(db, "t@example.com", role="teacher")
+    stats = client.get("/api/teacher/stats/overview", headers=_auth(client, teacher.email)).json()
+    assert stats["cognitive_insights"] == []

@@ -360,7 +360,8 @@ def get_scoped_overview_stats(caller: TeacherOrAdminUser, db: DbDep):
 
     # Cognitive insights (scoped by session)
     scoped_session_ids = [s.id for s in completed]
-    cog_filter = CognitiveEvent.session_id.in_(scoped_session_ids) if scoped_session_ids else True
+    # No sessions in scope → no insights (never fall back to everyone's)
+    cog_filter = CognitiveEvent.session_id.in_(scoped_session_ids) if caller.role != "admin" else True
     cognitive_events = db.execute(
         select(CognitiveEvent)
         .where(cog_filter)

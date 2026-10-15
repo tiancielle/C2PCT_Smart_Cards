@@ -398,7 +398,7 @@ export default function GroupPage() {
     setSummarizing(true)
     setSummary(null)
     try {
-      const res = await fetch(`${API_URL}/api/groups/${sessionId}/summary`, {
+      const res = await fetch(`${API_URL}/api/groups/${sessionId}/summary?locale=${locale}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       })

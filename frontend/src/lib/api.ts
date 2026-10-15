@@ -14,6 +14,11 @@ import { useAuthStore } from '@/store/useAuthStore'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 
+/** UI language (the [locale] layout sets <html lang>), so the AI answers in it. */
+function uiLocale(): string {
+  return typeof document !== 'undefined' ? document.documentElement.lang || 'en' : 'en'
+}
+
 /** Bearer header for the signed-in user (empty for guests) — session endpoints check ownership. */
 export function authHeader(): Record<string, string> {
   const token = useAuthStore.getState().token
@@ -138,7 +143,7 @@ export async function getFacilitatorMessage(
   const res = await fetch(`${API_URL}/api/sessions/${sessionId}/agent/facilitator`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeader() },
-    body: JSON.stringify({ current_phase: currentPhase }),
+    body: JSON.stringify({ current_phase: currentPhase, locale: uiLocale() }),
   })
   if (!res.ok) throw new Error(`Failed to get Facilitator message`)
   return res.json()
@@ -335,7 +340,7 @@ export async function startAgentConversation(
     body: JSON.stringify({
       agent_type: agentType,
       c2pct_phase: cPctPhase,
-      context,
+      context: { ...context, locale: uiLocale() },
       session_id: sessionId ?? null,
     }),
   })

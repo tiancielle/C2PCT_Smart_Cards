@@ -3,6 +3,7 @@ from pydantic import BaseModel, Field
 
 class FacilitatorRequest(BaseModel):
     current_phase: str
+    locale: str = "en"  # UI language; older clients omit it
 
 class FacilitatorResponse(BaseModel):
     message: str

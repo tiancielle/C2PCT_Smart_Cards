@@ -18,6 +18,7 @@ from app.agents.prompts import (
     COACH_SYSTEM,
     CREATIVITY_SYSTEM,
     PHASE_LABELS_EN,
+    language_name,
 )
 from app.agents.llm import get_llm
 from app.db.models import AgentConversation, AgentMessage
@@ -26,6 +27,39 @@ logger = logging.getLogger(__name__)
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
+
+# Static replies used only when no LLM is configured, in the user's UI language
+FALLBACKS = {
+    "en": {
+        "facilitator": "Welcome to the {phase} phase. Focus on the goals of this step.",
+        "coach": "To make good use of the **{strategy}** strategy, which part of the problem could you apply it to first?",
+        "creativity": "If you had to solve this problem backwards, where would you start?",
+        "continue": "Could you develop that idea a little further?",
+    },
+    "fr": {
+        "facilitator": "Bienvenue dans la phase : {phase}. Concentrez-vous sur les objectifs de cette étape.",
+        "coach": "Pour bien utiliser la stratégie **{strategy}**, à quelle partie du problème pourriez-vous l'appliquer en premier ?",
+        "creativity": "Si vous deviez résoudre ce problème à l'envers, par où commenceriez-vous ?",
+        "continue": "Pouvez-vous développer cette idée un peu plus ?",
+    },
+    "es": {
+        "facilitator": "Bienvenido a la fase {phase}. Concéntrate en los objetivos de esta etapa.",
+        "coach": "Para aprovechar la estrategia **{strategy}**, ¿a qué parte del problema podrías aplicarla primero?",
+        "creativity": "Si tuvieras que resolver este problema al revés, ¿por dónde empezarías?",
+        "continue": "¿Podrías desarrollar un poco más esa idea?",
+    },
+    "ar": {
+        "facilitator": "مرحبًا بك في مرحلة {phase}. ركّز على أهداف هذه الخطوة.",
+        "coach": "لاستخدام استراتيجية **{strategy}** جيدًا، على أي جزء من المشكلة يمكنك تطبيقها أولًا؟",
+        "creativity": "لو كان عليك حل هذه المشكلة بشكل معكوس، من أين ستبدأ؟",
+        "continue": "هل يمكنك تطوير هذه الفكرة أكثر قليلًا؟",
+    },
+}
+
+
+def _fallback(locale: str | None, key: str, **kwargs) -> str:
+    return FALLBACKS.get((locale or "en")[:2], FALLBACKS["en"])[key].format(**kwargs)
+
 
 def _build_history_text(messages: list[AgentMessage]) -> str:
     """Format past messages into a readable block for prompt injection."""
@@ -53,7 +87,7 @@ def _save_message(db: DBSession, conversation_id: uuid.UUID, role: str, content:
 
 # ─── Group summary (single-shot) ──────────────────────────────────────────────
 
-async def generate_group_summary(history: list[dict]) -> str:
+async def generate_group_summary(history: list[dict], locale: str = "en") -> str:
     """Summarize a group session from its card-by-card shared answers."""
     entries = [h for h in history if (h.get("answer") or "").strip() or (h.get("justification") or "").strip()]
     if not entries:
@@ -70,7 +104,8 @@ async def generate_group_summary(history: list[dict]) -> str:
         for h in entries
     )
     try:
-        response = await llm.ainvoke([SystemMessage(content=GROUP_SUMMARY_SYSTEM), HumanMessage(content=transcript)])
+        system = GROUP_SUMMARY_SYSTEM.format(language=language_name(locale))
+        response = await llm.ainvoke([SystemMessage(content=system), HumanMessage(content=transcript)])
         return response.content
     except Exception as e:
         logger.error(f"Group summary LLM call FAILED: {type(e).__name__}: {e}", exc_info=True)
@@ -79,7 +114,7 @@ async def generate_group_summary(history: list[dict]) -> str:
 
 # ─── Facilitator (single-shot) ────────────────────────────────────────────────
 
-async def generate_facilitator_message(current_phase: str) -> str:
+async def generate_facilitator_message(current_phase: str, locale: str = "en") -> str:
     """Generate a welcoming message for a new phase."""
     llm = get_llm()
     if llm is None:
@@ -87,10 +122,10 @@ async def generate_facilitator_message(current_phase: str) -> str:
             "generate_facilitator_message: LLM is None (check APP_ENV and API keys). "
             "Returning static fallback."
         )
-        return f"Bienvenue dans la phase : {PHASE_LABELS_EN.get(current_phase, current_phase)}. Concentrez-vous sur les objectifs de cette étape."
+        return _fallback(locale, "facilitator", phase=PHASE_LABELS_EN.get(current_phase, current_phase))
 
     phase_label = PHASE_LABELS_EN.get(current_phase, current_phase)
-    system_prompt = FACILITATOR_SYSTEM.format(c2pct_phase=phase_label)
+    system_prompt = FACILITATOR_SYSTEM.format(c2pct_phase=phase_label, language=language_name(locale))
 
     try:
         response = await llm.ainvoke([SystemMessage(content=system_prompt)])
@@ -139,14 +174,16 @@ async def start_agent_conversation(
         system_prompt = COACH_SYSTEM.format(
             c2pct_phase=phase_label,
             strategy_name=context.get("strategy_name", ""),
-            user_answer=context.get("user_answer") or "Aucune réponse pour le moment.",
+            user_answer=context.get("user_answer") or "No answer yet.",
             history=history_text,
+            language=language_name(context.get("locale")),
         )
     else:  # creativity
         system_prompt = CREATIVITY_SYSTEM.format(
             c2pct_phase=phase_label,
             card_text=context.get("card_text", ""),
             history=history_text,
+            language=language_name(context.get("locale")),
         )
 
     # 3. Call LLM
@@ -156,12 +193,7 @@ async def start_agent_conversation(
             f"start_agent_conversation: LLM is None (APP_ENV={_get_app_env()}, "
             "check API keys). Returning static fallback."
         )
-        fallback = (
-            f"Pour bien utiliser la stratégie **{context.get('strategy_name', '')}**, "
-            "à quelle partie du problème pourriez-vous l'appliquer en premier ?"
-            if agent_type == "coach"
-            else "Si vous deviez résoudre ce problème à l'envers, par où commenceriez-vous ?"
-        )
+        fallback = _fallback(context.get("locale"), agent_type, strategy=context.get("strategy_name", ""))
         _save_message(db, conv.id, "assistant", fallback)
         return str(conv.id), fallback
 
@@ -215,14 +247,16 @@ async def continue_agent_conversation(
         system_prompt = COACH_SYSTEM.format(
             c2pct_phase=phase_label,
             strategy_name=conv.context.get("strategy_name", ""),
-            user_answer=conv.context.get("user_answer") or "Aucune réponse initiale.",
+            user_answer=conv.context.get("user_answer") or "No answer yet.",
             history=history_text,
+            language=language_name(conv.context.get("locale")),
         )
     else:  # creativity
         system_prompt = CREATIVITY_SYSTEM.format(
             c2pct_phase=phase_label,
             card_text=conv.context.get("card_text", ""),
             history=history_text,
+            language=language_name(conv.context.get("locale")),
         )
 
     # 5. Call LLM
@@ -232,7 +266,7 @@ async def continue_agent_conversation(
             f"continue_agent_conversation: LLM is None (APP_ENV={_get_app_env()}, "
             "check API keys). Returning static fallback."
         )
-        fallback = "Pouvez-vous développer cette idée un peu plus ?"
+        fallback = _fallback(conv.context.get("locale"), "continue")
         _save_message(db, conversation_id, "assistant", fallback)
         return fallback
 
