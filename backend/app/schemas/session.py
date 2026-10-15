@@ -200,6 +200,9 @@ class SessionResultsResponse(BaseModel):
     phase_evaluations: list[PhaseEvaluation]
     # Interactions (for display)
     interactions: list[CardInteraction]
+    # Group sessions only
+    group_answers: list[dict] = Field(default_factory=list, description="The group's shared answer per card.")
+    group_summary: str | None = None
 
 
 # ─── Card response schemas ─────────────────────────────────────────────────────
@@ -269,6 +272,6 @@ class CardsGroupedByPhase(BaseModel):
 # ─── Group Session Schemas ─────────────────────────────────────────────────────
 
 class GroupSummaryResponse(BaseModel):
-    """Returned by POST /api/groups/{group_id}/summary."""
+    """Returned by /api/groups/{group_id}/summary (POST generates and saves, GET reads)."""
     group_id: uuid.UUID
-    ai_synthesis: str = Field(..., description="The generated collective summary.")
+    ai_synthesis: str | None = Field(None, description="The saved collective summary, if any.")

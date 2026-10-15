@@ -46,7 +46,8 @@ def run_observer(session_id: uuid.UUID, db: DbSession) -> None:
         logger.warning(f"Observer: Session {session_id} not found or has no interactions.")
         return
 
-    interactions = session.card_sequence
+    # Answers only (individual + group); skip evaluations and the saved synthesis
+    interactions = [i for i in session.card_sequence if not i.get("type") or i.get("type") == "group_card"]
     
     # Check if we already ran the observer for this session
     existing_events = db.query(CognitiveEvent).filter(CognitiveEvent.session_id == session_id).count()

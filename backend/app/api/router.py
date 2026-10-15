@@ -272,8 +272,23 @@ def complete_session(
         uid = str(current_user.id)
         # Row lock: the live session appends group cards to the same column concurrently
         session = db.get(Session, session.id, with_for_update=True, populate_existing=True)
-        sequence = [item for item in (session.card_sequence or []) if item.get("user_id") != uid]
+        sequence = [
+            item for item in (session.card_sequence or [])
+            if not (item.get("user_id") == uid and not item.get("type"))  # this member's previous answers
+        ]
         sequence += [{**i.model_dump(mode="json"), "user_id": uid} for i in payload.interactions]
+        evaluation = {
+            k: getattr(payload, k)
+            for k in ("post_confidence", "post_satisfaction", "post_cognitive_load", "transition_reflection")
+            if getattr(payload, k) is not None
+        }
+        if evaluation:
+            # Per-member final evaluation (the session-level columns belong to individual sessions)
+            sequence = [i for i in sequence if not (i.get("type") == "member_evaluation" and i.get("user_id") == uid)]
+            sequence.append({
+                "type": "member_evaluation", "user_id": uid,
+                "timestamp": datetime.now(timezone.utc).isoformat(), **evaluation,
+            })
         session.card_sequence = sequence
         db.commit()
         return CompleteSessionResponse(
@@ -353,25 +368,50 @@ from app.schemas.session import GroupSummaryResponse
 
 # ─── POST /api/groups/{group_id}/summary ──────────────────────────────────────
 
+def _saved_summary(session: Session) -> str | None:
+    return next((i.get("text") for i in (session.card_sequence or []) if i.get("type") == "group_summary"), None)
+
+
+@router.get(
+    "/groups/{group_id}/summary",
+    response_model=GroupSummaryResponse,
+    summary="Read the saved collective summary of a group session",
+)
+def get_group_summary(group_id: uuid.UUID, db: DbDep, current_user: OptionalUser = None) -> GroupSummaryResponse:
+    session = _get_authorized_session(db, group_id, current_user)
+    return GroupSummaryResponse(group_id=group_id, ai_synthesis=_saved_summary(session))
+
+
 @router.post(
     "/groups/{group_id}/summary",
     response_model=GroupSummaryResponse,
-    summary="Generate a collective summary via AI for the group session",
+    summary="Generate and save the collective summary (session host only)",
 )
 async def summarize_group_session(
     group_id: uuid.UUID, db: DbDep, current_user: OptionalUser = None, locale: str = "en"
 ) -> GroupSummaryResponse:
     from app.agents.nodes import generate_group_summary
     from app.core.group_state import group_state_store
+    from app.db.models import Workshop
 
-    _get_authorized_session(db, group_id, current_user)
-    state = await group_state_store.get(str(group_id))
-    history = state["history"] + [{
-        "phase": state["current_phase"],
-        "answer": state["shared_answer"],
-        "justification": state["justification"],
+    session = _get_authorized_session(db, group_id, current_user)
+    workshop = db.get(Workshop, session.workshop_id) if session.workshop_id else None
+    if workshop is None or workshop.admin_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the session host can create the synthesis.")
+
+    # Saved group answers, plus the card still open if the session is live
+    history = [i for i in (session.card_sequence or []) if i.get("type") == "group_card"]
+    live = await group_state_store.get(str(group_id))
+    history.append({"phase": live["current_phase"], "answer": live["shared_answer"], "justification": live["justification"]})
+    text = await generate_group_summary(history, locale)
+
+    session = db.get(Session, group_id, with_for_update=True, populate_existing=True)
+    session.card_sequence = [i for i in (session.card_sequence or []) if i.get("type") != "group_summary"] + [{
+        "type": "group_summary", "text": text, "locale": locale,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }]
-    return GroupSummaryResponse(group_id=group_id, ai_synthesis=await generate_group_summary(history, locale))
+    db.commit()
+    return GroupSummaryResponse(group_id=group_id, ai_synthesis=text)
 
 
 # ─── GET /api/sessions/{session_id}/results ───────────────────────────────────
@@ -388,9 +428,19 @@ def get_session_results(
     session = _get_authorized_session(db, session_id, current_user)
 
     raw_sequence = session.card_sequence or []
+    group_answers: list[dict] = []
+    evaluation: dict = {}
     if session.workshop_id:
-        # Group session: each member sees their own answers
-        raw_sequence = [i for i in raw_sequence if i.get("user_id") == str(current_user.id)]
+        # Group session: each member sees their own answers + the group's
+        group_answers = [
+            {k: i.get(k) for k in ("phase", "question_text", "answer", "justification", "outcome")}
+            for i in raw_sequence if i.get("type") == "group_card"
+        ]
+        uid = str(current_user.id)
+        evaluation = next(
+            (i for i in raw_sequence if i.get("type") == "member_evaluation" and i.get("user_id") == uid), {}
+        )
+        raw_sequence = [i for i in raw_sequence if i.get("user_id") == uid and not i.get("type")]
     interactions: list[CardInteraction] = []
     phase_evals: list[PhaseEvaluation] = []
 
@@ -427,12 +477,14 @@ def get_session_results(
         cards_drawn=cards_drawn,
         cards_skipped=cards_skipped,
         liked_count=liked,
-        pre_confidence=session.pre_confidence,
-        post_confidence=session.post_confidence,
-        post_satisfaction=session.post_satisfaction,
-        post_cognitive_load=session.post_cognitive_load,
+        pre_confidence=None if session.workshop_id else session.pre_confidence,
+        post_confidence=evaluation.get("post_confidence") if session.workshop_id else session.post_confidence,
+        post_satisfaction=evaluation.get("post_satisfaction") if session.workshop_id else session.post_satisfaction,
+        post_cognitive_load=evaluation.get("post_cognitive_load") if session.workshop_id else session.post_cognitive_load,
         phase_evaluations=phase_evals,
         interactions=interactions,
+        group_answers=group_answers,
+        group_summary=_saved_summary(session) if session.workshop_id else None,
     )
 
 

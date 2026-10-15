@@ -120,6 +120,22 @@ export async function fetchSessionResults(sessionId: string): Promise<unknown> {
   return res.json()
 }
 
+export interface GroupSessionResults {
+  interactions: CardInteraction[]
+  group_answers: { phase: string | null; question_text: string | null; answer: string | null; justification: string | null; outcome: string | null }[]
+  group_summary: string | null
+}
+
+/** Host only: generate the collective synthesis and save it with the session. */
+export async function generateGroupSummary(sessionId: string, locale: string): Promise<string> {
+  const res = await fetch(`${API_URL}/api/groups/${sessionId}/summary?locale=${locale}`, {
+    method: 'POST',
+    headers: authHeader(),
+  })
+  if (!res.ok) throw new Error(`Failed to generate synthesis: ${res.status}`)
+  return (await res.json()).ai_synthesis
+}
+
 export async function uploadAudio(sessionId: string, file: File): Promise<unknown> {
   const formData = new FormData()
   formData.append('file', file)

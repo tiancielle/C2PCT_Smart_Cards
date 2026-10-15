@@ -39,6 +39,8 @@ def _seed(db: DBSession):
     group = Session(user_id=teacher.id, workshop_id=mine.id, mode="group", pre_confidence=9, status="completed")
     group.card_sequence = [
         {**_make_interaction(card_id), "user_id": str(student.id)},
+        {"type": "member_evaluation", "user_id": str(student.id), "post_confidence": 9, "post_cognitive_load": 4},
+        {"type": "group_summary", "text": "The group did well."},
         {"type": "group_card", "phase": "understand", "card_index": 0, "card_id": card_id,
          "question_text": "Q?", "answer": "our answer", "justification": "because", "outcome": "vote_accepted",
          "timestamp": "2026-10-14T10:00:00+00:00"},
@@ -70,6 +72,8 @@ def test_admin_gets_every_row_with_full_columns(client: TestClient, db: DBSessio
     assert member.user_experience_ia == "beginner" and member.workshop_name == "Class A"
     assert pd.notna(member.joined_session_at)
     assert pd.isna(member.pre_confidence)  # group rows never show the host's evaluations
+    assert (member.post_confidence, member.post_cognitive_load) == (9, 4)  # the member's own
+    assert member.group_summary == "The group did well."
 
     group_row = df[(df.session_id == str(group.id)) & (df.row_type == "group_answer")].iloc[0]
     assert (group_row.group_answer, group_row.group_justification, group_row.group_phase_outcome) == (

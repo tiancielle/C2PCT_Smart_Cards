@@ -19,6 +19,7 @@ import {
   PHASE_DESCRIPTIONS,
 } from '@/store/useSessionStore'
 import { useAudioRecorder } from '@/lib/useAudioRecorder'
+import GroupResults from '@/components/GroupResults'
 import { RatingPill } from '@/components/RatingPill'
 import type { CardPhase } from '@/types'
 
@@ -69,8 +70,6 @@ export default function GroupPage() {
   const [answerSubmitted, setAnswerSubmitted] = useState(false)
   const [allPhasesComplete, setAllPhasesComplete] = useState(false)
   const [workshopAdminId, setWorkshopAdminId] = useState<string | null>(null)
-  const [summarizing, setSummarizing] = useState(false)
-  const [summary, setSummary] = useState<string | null>(null)
   const [isHydrated, setIsHydrated] = useState(false)
 
   // AI Agent States
@@ -393,25 +392,6 @@ export default function GroupPage() {
   }
 
 
-  async function handleSummarize() {
-    if (!sessionId || !token) return
-    setSummarizing(true)
-    setSummary(null)
-    try {
-      const res = await fetch(`${API_URL}/api/groups/${sessionId}/summary?locale=${locale}`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      const data = await res.json()
-      setSummary(data.ai_synthesis)
-      sendMessage('chat', { content: `📊 ${t('summary_generated_chat')}` })
-    } catch {
-      setSummary(t('summary_error'))
-    } finally {
-      setSummarizing(false)
-    }
-  }
-
   if (!isHydrated || !sessionId) return null
 
   if (loadingCards || !isConnected) {
@@ -429,73 +409,12 @@ export default function GroupPage() {
 
   if (allPhasesComplete) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center px-4" style={{ background: 'var(--bg-base)' }}>
-        <motion.div
-          className="max-w-lg w-full p-10 rounded-3xl text-center"
-          style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-        >
-          <div className="text-6xl mb-4">🎉</div>
-          <h2 className="text-3xl font-extrabold mb-3" style={{ fontFamily: 'var(--font-display)' }}>
-            {t('all_phases_title')}
-          </h2>
-          <p className="text-sm mb-8" style={{ color: 'var(--text-secondary)' }}>
-            {t('all_phases_sub', { count: PHASE_ORDER.length })}<br />
-            {t('responses_recorded', { count: userInteractions.length })}
-          </p>
-
-          {isAdmin && (
-            <div className="mb-6 p-5 rounded-2xl" style={{ background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.25)' }}>
-              <p className="text-sm font-semibold mb-3" style={{ color: '#a78bfa' }}>
-                🛡️ {t('admin_access_title')}
-              </p>
-              <button
-                onClick={handleSummarize}
-                disabled={summarizing}
-                className="w-full py-3 rounded-xl font-bold text-white transition-all disabled:opacity-50"
-                style={{ background: 'linear-gradient(135deg, #7c3aed, #6d28d9)', boxShadow: '0 4px 14px rgba(124,58,237,0.35)' }}
-              >
-                {summarizing ? (
-                  <span className="flex items-center justify-center gap-2">
-                    <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                    </svg>
-                    {t('analyzing')}
-                  </span>
-                ) : `📊 ${t('generate_summary_btn')}`}
-              </button>
-            </div>
-          )}
-
-          {summary && (
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="mb-6 p-5 rounded-2xl text-left"
-              style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}
-            >
-              <h3 className="text-sm font-bold mb-2 text-purple-400">{t('collective_summary')}</h3>
-              <p className="text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>{summary}</p>
-            </motion.div>
-          )}
-
-          {!isAdmin && (
-            <p className="text-sm mb-6" style={{ color: 'var(--text-muted)' }}>
-              {t('waiting_admin_summary')}
-            </p>
-          )}
-
-          <button
-            onClick={() => { reset(); router.push(`/${locale}/dashboard`) }}
-            className="px-8 py-3 rounded-xl font-semibold text-sm text-white transition-all"
-            style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-muted)', color: 'var(--text-secondary)' }}
-          >
-            {t('leave_session')}
-          </button>
-        </motion.div>
-      </div>
+      <GroupResults
+        sessionId={sessionId!}
+        workshopId={workshopId}
+        isHost={isAdmin}
+        interactions={userInteractions}
+      />
     )
   }
 

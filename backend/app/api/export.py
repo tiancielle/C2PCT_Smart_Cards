@@ -9,8 +9,9 @@ Participants are pseudonymous: `participant_code` is a stable one-way code (same
 same code across sessions) that can't be traced back to the account, so students can answer
 freely. No emails or account IDs are exported.
 
-Session-level evaluations (confidence, satisfaction, cognitive load, reflection) only exist
-for individual sessions; they are left blank on group rows rather than showing the host's.
+Evaluations: individual sessions use the session's own values; in group sessions each member's
+final evaluation fills their own rows (never the host's). `group_summary` is the host's saved
+AI synthesis, repeated on every row of that session.
 """
 
 import hashlib
@@ -35,7 +36,7 @@ COLUMNS = [
     # Individual answer
     "rating", "action_taken", "time_spent_seconds", "user_answer", "user_questions", "ai_synthesis",
     # Group answer
-    "group_answer", "group_justification", "group_phase_outcome",
+    "group_answer", "group_justification", "group_phase_outcome", "group_summary",
     # Evaluations (individual sessions only)
     "phase_perceived_difficulty", "pre_confidence", "post_confidence", "post_satisfaction",
     "post_cognitive_load", "transition_reflection",
@@ -78,7 +79,10 @@ def build_export_dataframe(db: DBSession, session_filter=True) -> pd.DataFrame:
             round((s.completed_at - s.created_at).total_seconds() / 60, 1)
             if s.completed_at and s.created_at else None
         )
+        member_eval = {e.get("user_id"): e for e in sequence if e.get("type") == "member_evaluation"}
+        summary = next((e.get("text") for e in sequence if e.get("type") == "group_summary"), None)
         base = {
+            "group_summary": summary,
             "session_id": sid,
             "session_mode": s.mode,
             # Sessions completed before status tracking still say "active"
@@ -102,7 +106,7 @@ def build_export_dataframe(db: DBSession, session_filter=True) -> pd.DataFrame:
         card_index: dict[str, int] = {}  # per member (or "group"), in answer order
         for item in sequence:
             kind = item.get("type")
-            if kind == "phase_evaluation":
+            if kind in ("phase_evaluation", "member_evaluation", "group_summary"):
                 continue
 
             card_id = str(item["card_id"]) if item.get("card_id") else None
@@ -148,6 +152,10 @@ def build_export_dataframe(db: DBSession, session_filter=True) -> pd.DataFrame:
                     ai_synthesis=item.get("ai_synthesis"),
                     phase_perceived_difficulty=difficulty.get(phase) if not is_group else None,
                 )
+                if is_group and owner in member_eval:
+                    ev = member_eval[owner]
+                    row.update({k: ev.get(k) for k in (
+                        "post_confidence", "post_satisfaction", "post_cognitive_load", "transition_reflection")})
 
             row["card_index"] = card_index.get(key, 0)
             card_index[key] = row["card_index"] + 1

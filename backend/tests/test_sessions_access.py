@@ -83,3 +83,37 @@ class TestPersonalAndGuestSessions:
         client.post(f"/api/sessions/{sid}/complete", json={"interactions": [interaction]})
         db.expire_all()
         assert "user_id" not in db.get(Session, uuid.UUID(sid)).card_sequence[0]
+
+
+class TestGroupEndPage:
+    def test_member_evaluation_is_saved_per_person(self, client: TestClient, db: DBSession) -> None:
+        sid, a, b, _ = _group(db)
+        ha = _auth(client, a.email)
+        payload = {"interactions": [_make_interaction(str(uuid.uuid4()))], "post_confidence": 8, "post_satisfaction": 6}
+        assert client.post(f"/api/sessions/{sid}/complete", json=payload, headers=ha).status_code == 200
+        _complete(client, sid, ha)  # a later incremental save must keep the evaluation
+
+        res = client.get(f"/api/sessions/{sid}/results", headers=ha).json()
+        assert (res["post_confidence"], res["post_satisfaction"]) == (8, 6)
+        assert len(res["interactions"]) == 1
+        other = client.get(f"/api/sessions/{sid}/results", headers=_auth(client, b.email)).json()
+        assert other["post_confidence"] is None  # b never rated
+
+    def test_only_host_creates_synthesis_everyone_reads_it(self, client: TestClient, db: DBSession, monkeypatch) -> None:
+        async def fake_summary(history, locale="en"):
+            return f"summary ({locale})"
+        monkeypatch.setattr("app.agents.nodes.generate_group_summary", fake_summary)
+        sid, a, _, _ = _group(db)
+        host = db.get(Session, sid).user_id
+        from app.db.models import User
+        hh, ha = _auth(client, db.get(User, host).email), _auth(client, a.email)
+
+        assert client.post(f"/api/groups/{sid}/summary", headers=ha).status_code == 403
+        assert client.get(f"/api/groups/{sid}/summary", headers=ha).json()["ai_synthesis"] is None
+        assert client.post(f"/api/groups/{sid}/summary?locale=fr", headers=hh).json()["ai_synthesis"] == "summary (fr)"
+        client.post(f"/api/groups/{sid}/summary", headers=hh)  # regenerate overwrites
+
+        assert client.get(f"/api/groups/{sid}/summary", headers=ha).json()["ai_synthesis"] == "summary (en)"
+        assert client.get(f"/api/sessions/{sid}/results", headers=ha).json()["group_summary"] == "summary (en)"
+        db.expire_all()
+        assert sum(i.get("type") == "group_summary" for i in db.get(Session, sid).card_sequence) == 1

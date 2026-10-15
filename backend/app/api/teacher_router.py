@@ -335,7 +335,7 @@ def get_scoped_overview_stats(caller: TeacherOrAdminUser, db: DbDep):
         if not s.card_sequence:
             continue
         for inter in s.card_sequence:
-            if inter.get("type") in ("phase_evaluation", "group_card"):
+            if inter.get("type"):  # phase/member evaluations, group cards, synthesis
                 continue
             phase = inter.get("phase")
             if not phase:
