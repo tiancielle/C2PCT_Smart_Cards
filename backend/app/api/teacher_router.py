@@ -9,6 +9,9 @@ Endpoints:
   GET  /api/teacher/students             → List students linked to the calling teacher
   POST /api/teacher/students             → Invite a student by email (pending until accepted)
   DELETE /api/teacher/students/{student_id} → Cancel invite / unlink a student
+  GET  /api/teacher/students/{id}/history → A student's answers in the caller's workshops (admin: any user, all sessions)
+  GET  /api/teacher/sessions             → Session library: group sessions in the caller's workshops (admin: all)
+  GET  /api/teacher/sessions/{id}        → One session: synthesis, group answers, members
   GET  /api/teacher/my-teachers          → (student) pending invites + accepted teachers
   POST /api/teacher/my-teachers/{id}/accept|reject → (student) answer an invite
   DELETE /api/teacher/my-teachers/{id}   → (student) leave a teacher
@@ -22,7 +25,7 @@ import anyio
 
 from fastapi import APIRouter, HTTPException, status, Response
 from pydantic import BaseModel, EmailStr
-from sqlalchemy import select, func, delete
+from sqlalchemy import select, func, delete, or_
 
 from app.api.deps import CurrentUser, TeacherOrAdminUser, DbDep
 from app.db.models import (
@@ -208,6 +211,136 @@ def remove_student(student_id: uuid.UUID, caller: TeacherOrAdminUser, db: DbDep)
             detail="Student not found in your roster.",
         )
     _unlink(db, link)
+
+
+# ─── Student history & session library ────────────────────────────────────────
+
+def _owned_workshops(caller: User):
+    return select(Workshop.id).where(Workshop.admin_id == caller.id)
+
+
+def _answers(entries: list[dict]) -> list[dict]:
+    keys = ("phase", "question_text", "user_answer", "user_questions", "rating", "time_spent_seconds", "timestamp")
+    return [{k: e.get(k) for k in keys} for e in entries]
+
+
+EVAL_KEYS = ("post_confidence", "post_satisfaction", "post_cognitive_load", "transition_reflection")
+
+
+@router.get("/students/{student_id}/history")
+def student_history(student_id: uuid.UUID, caller: TeacherOrAdminUser, db: DbDep):
+    """
+    A student's answers, grouped by session (newest first).
+    Teacher: accepted students only, and only sessions run in the teacher's own workshops.
+    Admin: any user, every session including personal ones.
+    """
+    student = db.get(User, student_id)
+    if student is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+    if caller.role == "admin":
+        query = select(DBSession_).where(or_(DBSession_.user_id == student_id, DBSession_.workshop_id.is_not(None)))
+    else:
+        link = db.get(TeacherStudent, (caller.id, student_id))
+        if link is None or link.status != "accepted":
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found in your roster.")
+        query = select(DBSession_).where(DBSession_.workshop_id.in_(_owned_workshops(caller)))
+
+    workshops = {w.id: w.nom for w in db.scalars(select(Workshop)).all()}
+    sid = str(student_id)
+    sessions = []
+    for s in db.scalars(query.order_by(DBSession_.created_at.desc())).all():
+        seq = s.card_sequence or []
+        if s.workshop_id:
+            answers = [e for e in seq if e.get("user_id") == sid and not e.get("type")]
+            ev = next((e for e in seq if e.get("type") == "member_evaluation" and e.get("user_id") == sid), {})
+            evaluation = {k: ev.get(k) for k in EVAL_KEYS} if ev else None
+        elif s.user_id == student_id:
+            answers = [e for e in seq if not e.get("type")]
+            evaluation = {k: getattr(s, k) for k in EVAL_KEYS} if s.completed_at else None
+        else:
+            continue
+        if not answers and not evaluation:
+            continue
+        sessions.append({
+            "session_id": str(s.id),
+            "mode": s.mode,
+            "workshop_id": str(s.workshop_id) if s.workshop_id else None,
+            "workshop_name": workshops.get(s.workshop_id),
+            "created_at": s.created_at.isoformat() if s.created_at else None,
+            "status": "completed" if s.completed_at else s.status,
+            "answers": _answers(answers),
+            "evaluation": evaluation,
+        })
+    return {
+        "student": {"id": sid, "email": student.email, "discipline": student.discipline, "niveau_etude": student.niveau_etude},
+        "sessions": sessions,
+    }
+
+
+def _library_session(db: DbDep, caller: User, session_id: uuid.UUID) -> DBSession_:
+    session = db.get(DBSession_, session_id)
+    if session is None or session.workshop_id is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+    if caller.role != "admin" and db.get(Workshop, session.workshop_id).admin_id != caller.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+    return session
+
+
+@router.get("/sessions")
+def session_library(caller: TeacherOrAdminUser, db: DbDep):
+    """Group sessions with their saved synthesis: the caller's own workshops (admin: all), newest first."""
+    query = select(DBSession_).where(DBSession_.workshop_id.is_not(None))
+    if caller.role != "admin":
+        query = query.where(DBSession_.workshop_id.in_(_owned_workshops(caller)))
+    workshops = {w.id: w for w in db.scalars(select(Workshop)).all()}
+    out = []
+    for s in db.scalars(query.order_by(DBSession_.created_at.desc())).all():
+        seq = s.card_sequence or []
+        w = workshops.get(s.workshop_id)
+        out.append({
+            "session_id": str(s.id),
+            "workshop_id": str(s.workshop_id),
+            "workshop_name": w.nom if w else None,
+            "is_host": bool(w and w.admin_id == caller.id),
+            "created_at": s.created_at.isoformat() if s.created_at else None,
+            "status": "completed" if s.completed_at else s.status,
+            "members": len({e.get("user_id") for e in seq if e.get("user_id") and not e.get("type")}),
+            "group_answers": sum(1 for e in seq if e.get("type") == "group_card"),
+            "summary": next((e.get("text") for e in seq if e.get("type") == "group_summary"), None),
+        })
+    return out
+
+
+@router.get("/sessions/{session_id}")
+def session_detail(session_id: uuid.UUID, caller: TeacherOrAdminUser, db: DbDep):
+    s = _library_session(db, caller, session_id)
+    seq = s.card_sequence or []
+    workshop = db.get(Workshop, s.workshop_id)
+    member_ids = list(dict.fromkeys(e["user_id"] for e in seq if e.get("user_id") and not e.get("type")))
+    members = []
+    for uid in member_ids:
+        user = db.get(User, uuid.UUID(uid))
+        ev = next((e for e in seq if e.get("type") == "member_evaluation" and e.get("user_id") == uid), None)
+        members.append({
+            "user_id": uid,
+            "email": user.email if user else None,
+            "answers": _answers([e for e in seq if e.get("user_id") == uid and not e.get("type")]),
+            "evaluation": {k: ev.get(k) for k in EVAL_KEYS} if ev else None,
+        })
+    return {
+        "session_id": str(s.id),
+        "workshop_id": str(s.workshop_id),
+        "workshop_name": workshop.nom if workshop else None,
+        "is_host": bool(workshop and workshop.admin_id == caller.id),
+        "created_at": s.created_at.isoformat() if s.created_at else None,
+        "status": "completed" if s.completed_at else s.status,
+        "summary": next((e.get("text") for e in seq if e.get("type") == "group_summary"), None),
+        "group_answers": [
+            {k: e.get(k) for k in ("phase", "question_text", "answer", "justification", "outcome")}
+            for e in seq if e.get("type") == "group_card"
+        ],
+        "members": members,
+    }
 
 
 # ─── Student side: teacher invitations ────────────────────────────────────────

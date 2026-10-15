@@ -18,7 +18,9 @@ import {
   Legend
 } from 'recharts'
 import { useAuthStore } from '@/store/useAuthStore'
-import { UserPlus, Trash2, Users, BarChart2, Download } from 'lucide-react'
+import { UserPlus, Trash2, Users, BarChart2, Download, Library } from 'lucide-react'
+import { fetchSessionLibrary, type LibrarySession } from '@/lib/api'
+import { StatusBadge, formatDate } from '@/components/ResultsBits'
 import './export.css'
 
 interface OverviewStats {
@@ -51,10 +53,11 @@ interface Student {
 
 const COLORS = ['#7c3aed', '#06b6d4', '#10b981', '#f59e0b', '#ec4899']
 
-type Tab = 'dashboard' | 'students'
+type Tab = 'dashboard' | 'students' | 'library'
 
 export default function AdminDashboardPage() {
   const t = useTranslations('admin')
+  const tv = useTranslations('admin.views')
   const tNav = useTranslations('nav')
   const locale = useLocale()
   const router = useRouter()
@@ -74,6 +77,13 @@ export default function AdminDashboardPage() {
   const [newStudentEmail, setNewStudentEmail] = useState('')
   const [addingStudent, setAddingStudent] = useState(false)
   const [studentError, setStudentError] = useState<string | null>(null)
+
+  // Session library (teacher: own workshops, admin: all)
+  const [library, setLibrary] = useState<LibrarySession[] | null>(null)
+  useEffect(() => {
+    if (activeTab !== 'library' || !isAuthenticated) return
+    fetchSessionLibrary().then(setLibrary).catch(() => setLibrary([]))
+  }, [activeTab, isAuthenticated])
 
   const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 
@@ -221,6 +231,7 @@ export default function AdminDashboardPage() {
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: <BarChart2 size={16} /> },
     ...(isTeacher ? [{ id: 'students' as Tab, label: 'My Students', icon: <Users size={16} /> }] : []),
+    { id: 'library', label: tv('library_tab'), icon: <Library size={16} /> },
   ]
 
   return (
@@ -326,8 +337,8 @@ export default function AdminDashboardPage() {
           </p>
         )}
 
-        {/* Tabs (only visible for teachers) */}
-        {isTeacher && (
+        {/* Tabs */}
+        {(isTeacher || isAdmin) && (
           <div className="flex gap-2 mb-8 no-print">
             {tabs.map((tab) => (
               <button
@@ -537,7 +548,11 @@ export default function AdminDashboardPage() {
                         className="flex items-center justify-between p-4 rounded-2xl"
                         style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}
                       >
-                        <div>
+                        <button
+                          className="text-left disabled:cursor-default"
+                          disabled={student.status !== 'accepted'}
+                          onClick={() => router.push(`/${locale}/admin/students/${student.id}`)}
+                        >
                           <p className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>
                             {student.email}
                             {student.status === 'pending' && (
@@ -548,7 +563,10 @@ export default function AdminDashboardPage() {
                             {[student.discipline, student.niveau_etude].filter(Boolean).join(' · ') || 'No profile info'}
                             {' · '}Added {new Date(student.linked_at).toLocaleDateString()}
                           </p>
-                        </div>
+                          {student.status === 'accepted' && (
+                            <p className="text-xs mt-1 font-semibold text-purple-400">{tv('view_history')} →</p>
+                          )}
+                        </button>
                         <button
                           onClick={() => handleRemoveStudent(student.id)}
                           className="p-2 rounded-xl transition-colors hover:bg-red-500/10"
@@ -562,6 +580,50 @@ export default function AdminDashboardPage() {
                   </div>
                 )}
               </div>
+            </motion.div>
+          )}
+          {/* ── LIBRARY TAB ── */}
+          {activeTab === 'library' && (
+            <motion.div
+              key="library"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              transition={{ duration: 0.2 }}
+            >
+              <p className="text-sm mb-6" style={{ color: 'var(--text-muted)' }}>{tv('library_intro')}</p>
+              {library === null ? (
+                <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{tv('loading')}</p>
+              ) : library.length === 0 ? (
+                <div className="text-center py-12">
+                  <Library size={40} className="mx-auto mb-3 opacity-20" style={{ color: 'var(--text-muted)' }} />
+                  <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{tv('library_empty')}</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {library.map((s) => (
+                    <button
+                      key={s.session_id}
+                      onClick={() => router.push(`/${locale}/admin/sessions/${s.session_id}`)}
+                      className="w-full text-left p-5 rounded-2xl transition-colors hover:opacity-90"
+                      style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
+                        <div className="flex items-center gap-3">
+                          <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{s.workshop_name}</span>
+                          <StatusBadge status={s.status} />
+                        </div>
+                        <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                          {formatDate(s.created_at, locale)} · {tv('members_count', { count: s.members })} · {tv('group_answers_count', { count: s.group_answers })}
+                        </span>
+                      </div>
+                      <p className="text-sm line-clamp-2" style={{ color: s.summary ? 'var(--text-secondary)' : 'var(--text-muted)' }}>
+                        {s.summary ? `📊 ${s.summary.replace(/[#*_`>]/g, '')}` : tv('no_synthesis')}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              )}
             </motion.div>
           )}
         </AnimatePresence>

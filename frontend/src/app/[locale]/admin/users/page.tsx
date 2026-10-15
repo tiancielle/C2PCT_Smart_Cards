@@ -358,6 +358,7 @@ export default function AdminUsersPage() {
                 <td className="px-4 py-3">{u.session_count}</td>
                 <td className="px-4 py-3">{new Date(u.created_at).toLocaleDateString(locale)}</td>
                 <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                  <button onClick={() => router.push(`/${locale}/admin/students/${u.id}`)} className="text-purple-500 font-semibold hover:underline">{t('views.history')}</button>
                   <button onClick={() => startEdit(u)} className="text-blue-500 font-semibold hover:underline">{t('cards.modify')}</button>
                   {u.id !== user.id && (
                     <button onClick={() => handleDelete(u)} className="text-red-500 font-semibold hover:underline">{t('cards.delete')}</button>

@@ -136,6 +136,66 @@ export async function generateGroupSummary(sessionId: string, locale: string): P
   return (await res.json()).ai_synthesis
 }
 
+// ─── Teacher/admin views: student history & session library ──────────────────
+
+export interface AnswerRecord {
+  phase: string | null
+  question_text: string | null
+  user_answer: string | null
+  user_questions: string | null
+  rating: 'like' | 'dislike' | 'none' | null
+  time_spent_seconds: number | null
+  timestamp: string | null
+}
+
+export interface MemberEvaluation {
+  post_confidence: number | null
+  post_satisfaction: number | null
+  post_cognitive_load: number | null
+  transition_reflection: string | null
+}
+
+export interface StudentHistory {
+  student: { id: string; email: string; discipline: string | null; niveau_etude: string | null }
+  sessions: {
+    session_id: string
+    mode: string
+    workshop_id: string | null
+    workshop_name: string | null
+    created_at: string | null
+    status: string
+    answers: AnswerRecord[]
+    evaluation: MemberEvaluation | null
+  }[]
+}
+
+export interface LibrarySession {
+  session_id: string
+  workshop_id: string
+  workshop_name: string | null
+  is_host: boolean
+  created_at: string | null
+  status: string
+  members: number
+  group_answers: number
+  summary: string | null
+}
+
+export interface SessionDetail extends Omit<LibrarySession, 'members' | 'group_answers'> {
+  group_answers: GroupSessionResults['group_answers']
+  members: { user_id: string; email: string | null; answers: AnswerRecord[]; evaluation: MemberEvaluation | null }[]
+}
+
+async function getJSON<T>(path: string): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, { headers: authHeader() })
+  if (!res.ok) throw new Error(`${res.status}`)
+  return res.json() as Promise<T>
+}
+
+export const fetchStudentHistory = (studentId: string) => getJSON<StudentHistory>(`/api/teacher/students/${studentId}/history`)
+export const fetchSessionLibrary = () => getJSON<LibrarySession[]>('/api/teacher/sessions')
+export const fetchSessionDetail = (sessionId: string) => getJSON<SessionDetail>(`/api/teacher/sessions/${sessionId}`)
+
 export async function uploadAudio(sessionId: string, file: File): Promise<unknown> {
   const formData = new FormData()
   formData.append('file', file)

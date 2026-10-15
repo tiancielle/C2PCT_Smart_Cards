@@ -3,7 +3,7 @@ LLM factory — returns the configured ChatModel instance.
 
 Environment logic (controlled by APP_ENV):
   - "development" → Ollama + gemma2:2b (local, free)
-  - "staging"     → Groq   + gemma2-9b-it (cloud, free tier, fast)
+  - "staging"     → Groq   (GROQ_MODEL, default openai/gpt-oss-120b)
   - "production"  → Google Gemini (cloud, paid)
 """
 
@@ -23,7 +23,7 @@ def get_llm() -> BaseChatModel | None:
     Return a configured LLM instance based on APP_ENV.
 
     - development → ChatOllama (gemma2:2b, local, free)
-    - staging     → ChatGroq  (gemma2-9b-it, cloud, free tier)
+    - staging     → ChatGroq  (GROQ_MODEL)
     - production  → ChatGoogleGenerativeAI (gemini, cloud)
     - returns None if the provider can't be initialized
     """

@@ -82,10 +82,13 @@ def _get_authorized_session(db: DbDep, session_id: uuid.UUID, user) -> Session:
       - workshop (group) session → any member of that workshop
       - personal session         → its owner
       - guest session            → anyone holding the (unguessable) session ID
+      - admins                   → every session
     """
     session = db.get(Session, session_id)
     if session is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+    if user is not None and user.role == "admin":
+        return session  # admins can access every session
     if session.workshop_id:
         if user is None or db.get(WorkshopParticipant, (session.workshop_id, user.id)) is None:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not a member of this session's workshop.")
@@ -396,8 +399,8 @@ async def summarize_group_session(
 
     session = _get_authorized_session(db, group_id, current_user)
     workshop = db.get(Workshop, session.workshop_id) if session.workshop_id else None
-    if workshop is None or workshop.admin_id != current_user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the session host can create the synthesis.")
+    if workshop is None or (workshop.admin_id != current_user.id and current_user.role != "admin"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the session host or an admin can create the synthesis.")
 
     # Saved group answers, plus the card still open if the session is live
     history = [i for i in (session.card_sequence or []) if i.get("type") == "group_card"]
