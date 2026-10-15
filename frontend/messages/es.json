@@ -523,6 +523,69 @@
     "my_students": "Tus estudiantes",
     "invite": "Invitar",
     "no_students_to_invite": "Todos tus estudiantes ya están en este taller."
+  },
+  "guide": {
+    "objective_label": "Objetivo",
+    "how_to_label": "Cómo usar las cartas",
+    "why_rate_label": "¿Por qué valorar?",
+    "back": "← Atrás",
+    "close": "Cerrar la guía",
+    "go_to_slide": "Ir a la diapositiva {n}",
+    "welcome": {
+      "title": "Bienvenido al mazo de cartas C2PCT",
+      "objective": "El mazo de cartas C2PCT es una herramienta de pensamiento estructurado diseñada para ayudarte a resolver problemas complejos paso a paso. Recorrerás **7 fases cognitivas**, cada una con su propio conjunto de cartas de estrategia.",
+      "howTo": "Cada carta contiene una pregunta que te invita a reflexionar, analizar o replantear el problema en el que trabajas. Tu tarea es **leer la carta, responder la pregunta lo mejor que puedas** y valorar si te resultó útil.",
+      "whyRate": "**¿Por qué valorar las cartas?** Tus «Me gusta / No me gusta» son datos valiosos. Ayudan a los investigadores a entender qué estrategias cognitivas son más eficaces según tu disciplina, tu nivel de experiencia y tu contexto. No hay respuestas incorrectas, solo mejora.",
+      "buttonLabel": "¡Empecemos! →"
+    },
+    "understand": {
+      "title": "Fase A — Comprender el problema",
+      "objective": "Antes de lanzarte a las soluciones, necesitas comprender a fondo el problema planteado. Esta fase consiste en dar un paso atrás, leer con atención e identificar qué se pide realmente y qué datos intervienen.",
+      "howTo": "Cada carta presenta una pregunta que te guía para aplicar distintas estrategias y definir con más precisión el problema en el que trabajas. Lee cada pregunta, reflexiona sobre ella en relación con tu reto y escribe tu respuesta en el campo bajo la carta.",
+      "whyRate": "Tu valoración nos dice cuán útil te fue la carta en este caso concreto. Estos datos nos ayudan a personalizar el mazo para estudiantes, investigadores y emprendedores como tú.",
+      "buttonLabel": "Entendido, muéstrame las cartas →"
+    },
+    "decompose": {
+      "title": "Fase B — Descomponer",
+      "objective": "Los problemas complejos parecen imposibles porque los vemos como una enorme montaña. Esta fase te entrena para dividir el problema en subproblemas más pequeños y manejables que puedas abordar uno a uno.",
+      "howTo": "Cada carta sugiere una estrategia de descomposición. Aplícala a tu problema y anota los subproblemas o componentes que identifiques. No te preocupes aún por resolverlos: solo identifícalos.",
+      "whyRate": "No todas las técnicas de descomposición sirven para todo tipo de problema. Tu valoración ayuda a saber qué estrategias funcionan mejor en tu ámbito.",
+      "buttonLabel": "Empezar a descomponer →"
+    },
+    "structure": {
+      "title": "Fase C — Organizar tus ideas",
+      "objective": "Ahora tienes un conjunto de ideas, subproblemas y observaciones. Esta fase te ayuda a poner orden y estructura, organizando tu pensamiento en pasos claros y lógicos antes de avanzar hacia las soluciones.",
+      "howTo": "Cada carta propone un método de estructuración (listas, jerarquías, diagramas, etc.). Usa la estructura sugerida para organizar los pasos e ideas reunidos en las fases anteriores, desarróllalos y escribe tus notas estructuradas debajo.",
+      "whyRate": "Las estrategias de estructuración son muy personales. Tus comentarios nos ayudan a entender qué métodos de organización funcionan mejor con tu forma de pensar.",
+      "buttonLabel": "¡A organizar! →"
+    },
+    "transfer_generalize": {
+      "title": "Fase D — Pensar más allá de este problema",
+      "objective": "Cada problema que resuelves te enseña algo generalizable. Esta fase te reta a conectar lo aprendido aquí con otros ámbitos, experiencias pasadas o principios más amplios, para que tu conocimiento sea más duradero.",
+      "howTo": "Cada carta te invita a trazar una analogía o encontrar un paralelismo entre este problema y algo que ya conoces. Responde lo mejor que puedas. Incluso las conexiones vagas son ideas valiosas.",
+      "whyRate": "La transferencia es una de las habilidades cognitivas más potentes y más difíciles. Tus valoraciones nos ayudan a identificar qué preguntas la estimulan mejor.",
+      "buttonLabel": "Empezar a conectar →"
+    },
+    "communicate": {
+      "title": "Fase E — Presentar tu perspectiva",
+      "objective": "Una solución que no se puede explicar aún no se comprende del todo. Esta fase te reta a expresar tu razonamiento con claridad, ante un público que quizá no conozca los detalles del problema.",
+      "howTo": "Cada carta te plantea un reto o una restricción de comunicación. Presenta tu solución (o tu comprensión actual) respetando esa restricción, adapta tu explicación a tu público objetivo y prepárate para presentarla.",
+      "whyRate": "La eficacia de las estrategias de comunicación varía mucho según el público y el contexto. Tus valoraciones ayudan a afinar qué preguntas favorecen un pensamiento más claro.",
+      "buttonLabel": "Empezar a presentar →"
+    },
+    "evaluate_improve": {
+      "title": "Fase F — Probar y perfeccionar",
+      "objective": "Ninguna solución es perfecta. Esta fase te entrena para examinar críticamente tu propio trabajo, identificar sus debilidades y mejorarlo de forma sistemática antes de presentarlo como definitivo.",
+      "howTo": "Cada carta sugiere un enfoque de evaluación o una técnica de mejora. Aplícalo a tu solución actual y escribe qué cambiarías, mejorarías o validarías desde esa perspectiva.",
+      "whyRate": "La autoevaluación crítica es una habilidad que requiere práctica específica. Tus comentarios muestran qué estrategias de evaluación generan las mejoras más concretas.",
+      "buttonLabel": "¡A mejorar! →"
+    },
+    "metacognition": {
+      "title": "Fase G — Reflexionar sobre tu pensamiento",
+      "objective": "La metacognición es la capacidad de pensar sobre el propio pensamiento. Esta última fase cierra el ciclo: te invita a dar un paso atrás y observar *cómo* resolviste el problema, no solo *qué* resolviste.",
+      "howTo": "Cada carta plantea una pregunta reflexiva sobre tus procesos de razonamiento a lo largo de la sesión. No hay respuestas correctas ni incorrectas, solo reflexión honesta. Tómate tu tiempo con cada una.",
+      "whyRate": "No todas las preguntas metacognitivas logran provocar una auténtica autorreflexión. Tus valoraciones nos ayudan a identificar las preguntas más potentes para distintos tipos de pensadores.",
+      "buttonLabel": "Comenzar la reflexión →"
+    }
   }
-
 }

@@ -531,6 +531,69 @@
     "my_students": "Vos étudiants",
     "invite": "Inviter",
     "no_students_to_invite": "Tous vos étudiants sont déjà dans cet atelier."
+  },
+  "guide": {
+    "objective_label": "Objectif",
+    "how_to_label": "Comment utiliser les cartes",
+    "why_rate_label": "Pourquoi noter ?",
+    "back": "← Retour",
+    "close": "Fermer le guide",
+    "go_to_slide": "Aller à la diapositive {n}",
+    "welcome": {
+      "title": "Bienvenue dans le jeu de cartes C2PCT",
+      "objective": "Le jeu de cartes C2PCT est un outil de réflexion structurée conçu pour vous aider à résoudre des problèmes complexes étape par étape. Vous allez traverser **7 phases cognitives**, chacune avec son propre ensemble de cartes stratégiques.",
+      "howTo": "Chaque carte contient une question qui vous invite à réfléchir, analyser ou reformuler le problème sur lequel vous travaillez. Votre rôle est de **lire la carte, répondre à la question au mieux de vos connaissances**, puis d'évaluer si elle vous a été utile.",
+      "whyRate": "**Pourquoi noter les cartes ?** Vos « J'aime / Je n'aime pas » sont des données précieuses. Elles aident les chercheurs à comprendre quelles stratégies cognitives sont les plus efficaces selon votre discipline, votre niveau d'expérience et votre contexte. Il n'y a pas de mauvaise réponse — seulement de l'amélioration.",
+      "buttonLabel": "C'est parti →"
+    },
+    "understand": {
+      "title": "Phase A — Comprendre le problème",
+      "objective": "Avant de vous lancer dans les solutions, vous devez comprendre en profondeur le problème posé. Cette phase consiste à prendre du recul, lire attentivement et identifier ce qui est réellement demandé et quelles données sont en jeu.",
+      "howTo": "Chaque carte présente une question qui vous guide dans l'application de différentes stratégies pour définir plus précisément le problème sur lequel vous travaillez. Lisez chaque question, réfléchissez-y en lien avec votre propre défi, et écrivez votre réponse dans le champ sous la carte.",
+      "whyRate": "Votre note nous indique à quel point la carte vous a été utile dans ce cas précis. Ces données nous aident à personnaliser le jeu pour des étudiants, chercheurs et entrepreneurs comme vous.",
+      "buttonLabel": "Compris, montrez-moi les cartes →"
+    },
+    "decompose": {
+      "title": "Phase B — Décomposer",
+      "objective": "Les problèmes complexes paraissent insurmontables parce qu'on les voit comme une immense montagne. Cette phase vous entraîne à diviser le problème en sous-problèmes plus petits et gérables, à traiter un par un.",
+      "howTo": "Chaque carte propose une stratégie de décomposition. Appliquez-la à votre problème et notez les sous-problèmes ou composants que vous identifiez. Ne cherchez pas encore à les résoudre — identifiez-les simplement.",
+      "whyRate": "Toutes les techniques de décomposition ne conviennent pas à tous les types de problèmes. Votre note aide à repérer les stratégies qui fonctionnent le mieux dans votre domaine.",
+      "buttonLabel": "Commencer à décomposer →"
+    },
+    "structure": {
+      "title": "Phase C — Organiser vos idées",
+      "objective": "Vous disposez maintenant d'un ensemble d'idées, de sous-problèmes et d'observations. Cette phase vous aide à y mettre de l'ordre et de la structure — en organisant votre pensée en étapes claires et logiques avant d'aller vers les solutions.",
+      "howTo": "Chaque carte propose une méthode de structuration (listes, hiérarchies, schémas, etc.). Utilisez la structure suggérée pour organiser les étapes et idées recueillies lors des phases précédentes, développez-les et écrivez vos notes structurées ci-dessous.",
+      "whyRate": "Les stratégies de structuration sont très personnelles. Vos retours nous aident à comprendre quelles méthodes d'organisation conviennent le mieux à votre façon de penser.",
+      "buttonLabel": "Organisons →"
+    },
+    "transfer_generalize": {
+      "title": "Phase D — Penser au-delà de ce problème",
+      "objective": "Chaque problème résolu vous enseigne quelque chose de généralisable. Cette phase vous invite à relier ce que vous avez appris ici à d'autres domaines, à des expériences passées ou à des principes plus larges — pour rendre vos connaissances plus durables.",
+      "howTo": "Chaque carte vous invite à établir une analogie ou un parallèle entre ce problème et quelque chose que vous connaissez déjà. Répondez au mieux de vos connaissances. Même des liens approximatifs sont des idées précieuses.",
+      "whyRate": "Le transfert est l'une des compétences cognitives les plus puissantes — et les plus difficiles. Vos notes nous aident à identifier les questions qui le déclenchent le mieux.",
+      "buttonLabel": "Commencer à relier →"
+    },
+    "communicate": {
+      "title": "Phase E — Présenter votre point de vue",
+      "objective": "Une solution qu'on ne sait pas expliquer n'est pas encore pleinement comprise. Cette phase vous met au défi d'exprimer clairement votre raisonnement — face à un public qui ne connaît peut-être pas les détails du problème.",
+      "howTo": "Chaque carte vous donne un défi ou une contrainte de communication. Présentez votre solution (ou votre compréhension actuelle) en respectant cette contrainte, en adaptant votre explication à votre public cible, et préparez-vous à la présenter.",
+      "whyRate": "L'efficacité des stratégies de communication varie beaucoup selon le public et le contexte. Vos notes aident à affiner les questions qui favorisent une pensée plus claire.",
+      "buttonLabel": "Commencer à présenter →"
+    },
+    "evaluate_improve": {
+      "title": "Phase F — Tester et affiner",
+      "objective": "Aucune solution n'est parfaite. Cette phase vous entraîne à examiner votre propre travail de manière critique, à en identifier les faiblesses et à l'améliorer méthodiquement — avant de le présenter comme définitif.",
+      "howTo": "Chaque carte propose un angle d'évaluation ou une technique d'amélioration. Appliquez-le à votre solution actuelle et écrivez ce que vous changeriez, amélioreriez ou valideriez selon cette perspective.",
+      "whyRate": "L'auto-évaluation critique est une compétence qui demande une pratique ciblée. Vos retours montrent quelles stratégies d'évaluation suscitent les améliorations les plus concrètes.",
+      "buttonLabel": "Améliorons →"
+    },
+    "metacognition": {
+      "title": "Phase G — Réfléchir à votre façon de penser",
+      "objective": "La métacognition est la capacité de réfléchir à sa propre pensée. Cette dernière phase boucle la boucle — elle vous invite à prendre du recul et à observer *comment* vous avez résolu le problème, et pas seulement *ce que* vous avez résolu.",
+      "howTo": "Chaque carte pose une question réflexive sur vos processus de raisonnement tout au long de cette session. Il n'y a pas de bonne ou de mauvaise réponse — seulement une réflexion sincère. Prenez votre temps pour chacune.",
+      "whyRate": "Les questions métacognitives n'ont pas toutes la même capacité à susciter une véritable réflexion sur soi. Vos notes nous aident à identifier les questions les plus fortes pour différents profils de penseurs.",
+      "buttonLabel": "Commencer la réflexion →"
+    }
   }
-
 }

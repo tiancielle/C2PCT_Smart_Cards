@@ -523,6 +523,69 @@
     "my_students": "Your students",
     "invite": "Invite",
     "no_students_to_invite": "All your students are already in this workshop."
+  },
+  "guide": {
+    "objective_label": "Objective",
+    "how_to_label": "How to use the cards",
+    "why_rate_label": "Why rate?",
+    "back": "← Back",
+    "close": "Close guide",
+    "go_to_slide": "Go to slide {n}",
+    "welcome": {
+      "title": "Welcome to C2PCT Card Deck",
+      "objective": "The C2PCT Card Deck is a structured thinking tool designed to help you solve complex problems step by step. You will move through **7 cognitive phases**, each with its own set of strategy cards.",
+      "howTo": "Each card contains a question that prompts you to reflect, analyze, or reframe the problem you're working on. Your job is to **read the card, answer the question to the best of your knowledge**, and evaluate whether it was helpful to you.",
+      "whyRate": "**Why rate the cards?** Your Like / Dislike ratings are valuable data. They help researchers understand which cognitive strategies are most effective for your discipline, experience level, and context. There are no wrong answers — only improvement.",
+      "buttonLabel": "Let's Start →"
+    },
+    "understand": {
+      "title": "Phase A — Understand the Problem",
+      "objective": "Before jumping to solutions, you need to deeply understand the problem presented. This phase is about stepping back, reading carefully, and identifying what is truly being asked and what data is involved.",
+      "howTo": "Each card presents a question that guides you in applying different strategies to define the problem you are working on more precisely. Read each question, reflect on it in relation to your specific challenge, and write your answer in the text field below the card.",
+      "whyRate": "Your rating tells us how useful the card was for you in this particular case. This data helps us personalize the deck for students, researchers and entrepreneurs like you.",
+      "buttonLabel": "Got it, show me the cards →"
+    },
+    "decompose": {
+      "title": "Phase B — Break It Down",
+      "objective": "Complex problems feel impossible because we see them as one huge mountain. This phase trains you to split the problem into smaller, manageable sub-problems you can tackle one by one.",
+      "howTo": "Each card suggests a decomposition strategy. Apply the strategy to your problem and write down the sub-problems or components you identify. Don't worry about solving them yet — just identify them.",
+      "whyRate": "Not every decomposition technique works for every type of problem. Your rating helps map which strategies work best for your domain.",
+      "buttonLabel": "Start decomposing →"
+    },
+    "structure": {
+      "title": "Phase C — Organize Your Ideas",
+      "objective": "You now have a collection of ideas, sub-problems, and observations. This phase helps you bring order and structure — organizing your thoughts into clear, logical steps before moving toward solutions.",
+      "howTo": "Each card proposes a structuring method (lists, hierarchies, diagrams, etc.). Use the suggested structure to organize the steps and ideas you gathered during the previous phases, expand on them, and write your structured notes below.",
+      "whyRate": "Structuring strategies are highly personal. Your feedback helps us understand which organizational methods are most effective for your thinking style.",
+      "buttonLabel": "Let's organize →"
+    },
+    "transfer_generalize": {
+      "title": "Phase D — Think Beyond This Problem",
+      "objective": "Every problem you solve teaches you something generalizable. This phase challenges you to connect what you've learned here to other domains, past experiences, or broader principles — making your knowledge more durable.",
+      "howTo": "Each card prompts you to draw an analogy or find a parallel between this problem and something you already know. Answer to the best of your knowledge. Even loose connections are valuable insights.",
+      "whyRate": "Transfer is one of the most powerful — and most challenging — cognitive skills. Your ratings help us identify which prompts are most effective at triggering it.",
+      "buttonLabel": "Start connecting →"
+    },
+    "communicate": {
+      "title": "Phase E — Present Your Perspective",
+      "objective": "A solution that cannot be explained is not yet fully understood. This phase challenges you to articulate your reasoning clearly — to an audience that may be unfamiliar with the problem's details.",
+      "howTo": "Each card gives you a communication challenge or constraint. Present your solution (or your current understanding) within that constraint, adapting your explanation to your target audience, and prepare to present it.",
+      "whyRate": "Communication strategies vary greatly in effectiveness depending on the audience and context. Your ratings help refine which prompts foster clearer thinking.",
+      "buttonLabel": "Start presenting →"
+    },
+    "evaluate_improve": {
+      "title": "Phase F — Test and Refine",
+      "objective": "No solution is perfect. This phase trains you to critically examine your own work, identify its weaknesses, and systematically improve it — before presenting it as final.",
+      "howTo": "Each card suggests an evaluation lens or improvement technique. Apply it to your current solution and write what you would change, improve, or validate based on that perspective.",
+      "whyRate": "Critical self-evaluation is a skill that requires targeted practice. Your feedback shows which evaluation strategies prompt the most actionable improvements.",
+      "buttonLabel": "Let's improve →"
+    },
+    "metacognition": {
+      "title": "Phase G — Reflect on Your Thinking",
+      "objective": "Metacognition is the ability to think about your own thinking. This final phase closes the loop — inviting you to step back and observe *how* you solved the problem, not just *what* you solved.",
+      "howTo": "Each card asks a reflective question about your reasoning processes throughout this session. There are no right or wrong answers — only honest reflection. Take your time with each one.",
+      "whyRate": "Metacognitive prompts vary in their ability to trigger genuine self-reflection. Your ratings help us identify which questions are most powerful for different types of thinkers.",
+      "buttonLabel": "Begin reflection →"
+    }
   }
-
 }
