@@ -325,7 +325,7 @@
     "subtitle": "تحليل وتصدير بيانات الجلسات.",
     "total_sessions": "إجمالي الجلسات",
     "total_participants": "إجمالي المشاركين",
-    "avg_time": "متوسط المدة (دقيقة)",
+    "avg_time": "المدة الوسيطة (دقيقة)",
     "export_csv": "تصدير CSV",
     "export_excel": "تصدير Excel",
     "export_pdf": "تصدير PDF",

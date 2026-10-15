@@ -42,6 +42,22 @@ router = APIRouter(prefix="/api/teacher", tags=["Teacher"])
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 
+def median_session_minutes(db: DbDep, session_filter=True) -> float:
+    """
+    Median start→finish time of completed sessions. A median, not a mean: a session left
+    open for days and finished later would otherwise dominate the figure.
+    """
+    durations = sorted(
+        (s.completed_at - s.created_at).total_seconds() / 60
+        for s in db.scalars(select(DBSession_).where(DBSession_.completed_at.is_not(None), session_filter)).all()
+        if s.created_at
+    )
+    if not durations:
+        return 0.0
+    mid = len(durations) // 2
+    return durations[mid] if len(durations) % 2 else (durations[mid - 1] + durations[mid]) / 2
+
+
 def _scope(caller: User):
     """
     Which data a caller sees: admins everything, teachers only sessions run in their own workshops.
@@ -442,14 +458,8 @@ def get_scoped_overview_stats(caller: TeacherOrAdminUser, db: DbDep):
         if country:
             participants_by_country[country] = count
 
-    # Avg duration
-    avg_dur = db.execute(
-        select(func.avg(
-            func.extract('epoch', Sess.completed_at) - func.extract('epoch', Sess.created_at)
-        ))
-        .where(Sess.completed_at.is_not(None), sess_filter)
-    ).scalar() or 0.0
-    avg_minutes = float(avg_dur) / 60.0
+    # Typical duration (median of completed sessions)
+    avg_minutes = median_session_minutes(db, sess_filter)
 
     # Confidence delta
     conf_data = db.execute(

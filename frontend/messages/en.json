@@ -325,7 +325,7 @@
     "subtitle": "Analyze and export session data.",
     "total_sessions": "Total Sessions",
     "total_participants": "Total Participants",
-    "avg_time": "Avg. Duration (min)",
+    "avg_time": "Median duration (min)",
     "export_csv": "Export CSV",
     "export_excel": "Export Excel",
     "export_pdf": "Export PDF",

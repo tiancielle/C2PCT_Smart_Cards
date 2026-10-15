@@ -10,6 +10,7 @@ from app.core.security import get_password_hash
 from app.db.crud_auth import get_user_by_email, get_user_by_id
 from app.db.models import Session, User, CognitiveEvent, TeacherStudent
 from app.api.export import build_export_dataframe
+from app.api.teacher_router import median_session_minutes
 from app.schemas.admin import OverviewStatsResponse, AdminUserCreate, AdminUserUpdate, AdminUserOut
 
 router = APIRouter(prefix="/api/admin", tags=["Admin"])
@@ -52,15 +53,8 @@ def get_overview_stats(admin: AdminUser, db: DbDep):
         if country:
             participants_by_country[country] = count
 
-    # Avg duration (completed sessions)
-    avg_dur = db.execute(
-        select(func.avg(
-            func.extract('epoch', Session.completed_at) - func.extract('epoch', Session.created_at)
-        ))
-        .where(Session.completed_at.is_not(None))
-    ).scalar() or 0.0
-    
-    avg_minutes = float(avg_dur) / 60.0
+    # Typical duration (median of completed sessions)
+    avg_minutes = median_session_minutes(db)
 
     # Phase 5: Confidence Delta
     conf_data = db.execute(

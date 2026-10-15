@@ -130,3 +130,14 @@ def test_teacher_without_sessions_sees_no_insights(client: TestClient, db: DBSes
     teacher = _make_user(db, "t@example.com", role="teacher")
     stats = client.get("/api/teacher/stats/overview", headers=_auth(client, teacher.email)).json()
     assert stats["cognitive_insights"] == []
+
+
+def test_duration_is_median_not_skewed_by_abandoned_session(client: TestClient, db: DBSession) -> None:
+    from datetime import datetime, timedelta
+    admin = _make_user(db, "admin@example.com", role="admin")
+    start = datetime(2026, 10, 1, 10, 0)
+    for minutes in (2, 3, 4, 2880):  # one session left open for two days
+        db.add(Session(created_at=start, completed_at=start + timedelta(minutes=minutes), card_sequence=[]))
+    db.commit()
+    stats = client.get("/api/admin/stats/overview", headers=_auth(client, admin.email)).json()
+    assert stats["avg_session_duration_minutes"] == 3.5
