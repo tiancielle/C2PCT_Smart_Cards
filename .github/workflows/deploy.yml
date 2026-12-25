@@ -1,0 +1,191 @@
+# Build, publish and deploy (README_DEPLOIEMENT.md, "Déploiement continu").
+#
+#   Merge on master → CI green → build the two images, push them to ghcr.io tagged
+#   with the commit SHA → deploy to STAGING (pré-production).
+#   Production: Actions → Deploy → "Run workflow" (branch master), optionally with
+#   the SHA to deploy; the "production" environment asks for a reviewer's approval.
+#
+# Each GitHub environment (staging, production) holds its own secrets:
+#   DEPLOY_HOST         server name or IP
+#   DEPLOY_USER         SSH user created by deploy/setup-server.sh (e.g. deploy)
+#   DEPLOY_SSH_KEY      private SSH key whose public key is in that user's authorized_keys
+#   DEPLOY_KNOWN_HOSTS  optional but recommended: output of `ssh-keyscan <host>` checked
+#                       by hand; without it the host key is trusted on first use
+# On the server, deploy/deploy.sh does the backup, pull, up -d, health check, rollback.
+#
+# Off until a server exists: set the repository variable DEPLOY_ENABLED to "true"
+# (Settings → Secrets and variables → Actions → Variables). Until then, build and
+# staging are skipped (grey), not failed (red), after each merge.
+
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Commit SHA to put in production (full 40 characters). Empty = the latest commit of master. Its images must already exist (built when it reached staging)."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  APP_DIR: /opt/c2pct
+
+jobs:
+  build:
+    name: Build and push images
+    # Only after a green CI run for a push on master (not for pull requests),
+    # and only once deployment is switched on (DEPLOY_ENABLED, see the top of this file)
+    if: >-
+      vars.DEPLOY_ENABLED == 'true' &&
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Image names
+        id: meta
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          echo "tag=$SHA" >> "$GITHUB_OUTPUT"
+          echo "prefix=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: true
+          tags: ${{ steps.meta.outputs.prefix }}/c2pct-backend:${{ steps.meta.outputs.tag }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+
+      - name: Frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: true
+          # Empty API URL: the browser calls /api on the same domain (Caddy)
+          build-args: |
+            NEXT_PUBLIC_API_URL=
+            NEXT_PUBLIC_WS_URL=
+          tags: ${{ steps.meta.outputs.prefix }}/c2pct-frontend:${{ steps.meta.outputs.tag }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max
+
+  staging:
+    name: Deploy to staging
+    needs: build
+    runs-on: ubuntu-latest
+    environment: staging
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.tag }}
+
+      - name: SSH setup
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: bash .github/scripts/ssh-setup.sh
+
+      - name: Copy files and deploy
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash .github/scripts/ssh-deploy.sh
+
+  production:
+    name: Deploy to production
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    # Protected environment: required reviewers, deployments from master only
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Tag to deploy
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          TAG="${INPUT_TAG:-$GITHUB_SHA}"
+          if [[ ! "$TAG" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::tag must be a full commit SHA (40 hex characters), got: $TAG"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      # Same commit as the images: compose file, Caddyfile and scripts match them
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Images exist on ghcr.io
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          for image in backend frontend; do
+            ref="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/c2pct-$image:$TAG"
+            docker buildx imagetools inspect "$ref" >/dev/null \
+              || { echo "::error::$ref not found: was this commit built and deployed to staging?"; exit 1; }
+          done
+
+      - name: SSH setup
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: bash .github/scripts/ssh-setup.sh
+
+      - name: Copy files and deploy
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash .github/scripts/ssh-deploy.sh
