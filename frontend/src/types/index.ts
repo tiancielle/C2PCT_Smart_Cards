@@ -69,3 +69,29 @@ export interface CompleteSessionResponse {
 export interface CoachResponse {
   ai_feedback: string
 }
+
+/** Mirrors backend WorkshopParticipantResponse */
+export interface WorkshopParticipant {
+  user_id: string
+  email: string
+  role: string
+  joined_at: string
+}
+
+/** Mirrors backend WorkshopResponse */
+export interface Workshop {
+  id: string
+  nom: string
+  admin_id: string
+  created_at: string
+  participants: WorkshopParticipant[]
+  invitations: Array<{ id: string; workshop_id: string; email: string; status: string; created_at: string }>
+}
+
+/** Element of GET /api/workshops/invitations/pending */
+export interface PendingInvitation {
+  id: string
+  workshop_name: string
+  admin_email: string
+  created_at: string
+}

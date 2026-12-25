@@ -60,7 +60,11 @@ export default function RegisterPage() {
       router.push(`/${locale}/dashboard`)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : ''
-      setError(msg === 'email_exists' ? t('error_exists') : t('error_generic'))
+      setError(
+        msg === 'email_exists' ? t('error_exists')
+          : msg === 'too_many_attempts' ? t('error_too_many')
+          : t('error_generic'),
+      )
       setStep(1)
     } finally {
       setLoading(false)

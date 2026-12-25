@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useTranslations, useLocale } from 'next-intl'
+import type { Card, CardsGroupedByPhase } from '@/types'
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
+import { API_URL } from '@/lib/config'
 
 const TRANSLATION_LOCALES = ['fr', 'es', 'ar'] as const
 type TranslationLocale = (typeof TRANSLATION_LOCALES)[number]
@@ -19,7 +20,7 @@ export default function AdminCardsPage() {
   const router = useRouter()
   const { user, token, isAuthenticated } = useAuthStore()
 
-  const [cardsGrouped, setCardsGrouped] = useState<any>(null)
+  const [cardsGrouped, setCardsGrouped] = useState<CardsGroupedByPhase | null>(null)
   const [loading, setLoading] = useState(true)
 
   // Form State 
@@ -115,7 +116,7 @@ export default function AdminCardsPage() {
     }
   }
 
-  function startEdit(card: any) {
+  function startEdit(card: Card) {
     setEditingCardId(card.id)
     setFormPhase(card.phase)
     setFormText(card.question_text)
@@ -134,7 +135,9 @@ export default function AdminCardsPage() {
 
   if (loading && !cardsGrouped) return <div className="p-8">{t('loading')}</div>
 
-  const allCards = cardsGrouped ? Object.values(cardsGrouped).flat() : []
+  const allCards: Card[] = cardsGrouped
+    ? Object.values(cardsGrouped).flatMap((cards: Card[] | undefined) => cards ?? [])
+    : []
 
   return (
     <div className="p-8 max-w-6xl mx-auto">
@@ -249,7 +252,7 @@ export default function AdminCardsPage() {
             </tr>
           </thead>
           <tbody>
-            {allCards.map((c: any) => {
+            {allCards.map((c) => {
               const cardTranslations: Translations = c.translations || {}
               return (
                 <tr key={c.id} className="border-b border-[var(--border-subtle)] last:border-0 hover:bg-[var(--bg-elevated)]">

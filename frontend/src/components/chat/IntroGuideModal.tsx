@@ -122,10 +122,12 @@ export default function IntroGuideModal({ mode, phase, isOpen, onClose }: Props)
   const [step, setStep] = React.useState(0)
   const contentRef = useRef<HTMLDivElement>(null)
 
-  // Reset step when modal opens
-  useEffect(() => {
+  // Reset step when modal opens (adjusting state during render, not in an effect)
+  const [wasOpen, setWasOpen] = React.useState(isOpen)
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen)
     if (isOpen) setStep(0)
-  }, [isOpen])
+  }
 
   // Scroll content to top on step change
   useEffect(() => {

@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
+
 import { useTranslations, useLocale } from 'next-intl'
 import { motion, type Variants } from 'framer-motion'
 import { useSessionStore } from '@/store/useSessionStore'
 import { useAuthStore } from '@/store/useAuthStore'
 import { completeSession, fetchCards } from '@/lib/api'
 import type { CardPhase } from '@/types'
+import { useHydrated } from '@/lib/useHydrated'
 
 const container: Variants = {
   hidden: {},
@@ -30,11 +31,7 @@ export default function CompletePage() {
   const [submitting, setSubmitting] = useState(false)
   const [hasSubmittedEvals, setHasSubmittedEvals] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [isHydrated, setIsHydrated] = useState(false)
-
-  useEffect(() => {
-    setIsHydrated(true)
-  }, [])
+  const isHydrated = useHydrated()
 
   // If cards were cleared (e.g. after page refresh), re-fetch so findCard() works
   useEffect(() => {
@@ -74,8 +71,9 @@ export default function CompletePage() {
         })
       }
       setHasSubmittedEvals(true)
-    } catch (e: any) {
-      if (e.message?.includes('409') || e.message?.includes('already been completed')) {
+    } catch (e) {
+      const message = e instanceof Error ? e.message : ''
+      if (message.includes('409') || message.includes('already been completed')) {
         // Already saved (double submit / refresh) — just show the results
         setHasSubmittedEvals(true)
       } else {

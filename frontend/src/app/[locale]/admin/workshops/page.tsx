@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useLocale, useTranslations } from 'next-intl'
+import type { Workshop } from '@/types'
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
+import { API_URL } from '@/lib/config'
 
 export default function AdminWorkshopsPage() {
   const t = useTranslations('admin_workshops')
@@ -13,7 +14,7 @@ export default function AdminWorkshopsPage() {
   const router = useRouter()
   const { user, token, isAuthenticated } = useAuthStore()
 
-  const [workshops, setWorkshops] = useState<any[]>([])
+  const [workshops, setWorkshops] = useState<Workshop[]>([])
   const [loading, setLoading] = useState(true)
   
   // Form State
@@ -87,7 +88,7 @@ export default function AdminWorkshopsPage() {
     }
   }
 
-  function startEdit(workshop: any) {
+  function startEdit(workshop: Workshop) {
     setEditingWorkshopId(workshop.id)
     setFormName(workshop.nom)
   }
@@ -140,7 +141,7 @@ export default function AdminWorkshopsPage() {
             </tr>
           </thead>
           <tbody>
-            {workshops.map((w: any) => (
+            {workshops.map((w) => (
               <tr key={w.id} className="border-b border-[var(--border-subtle)] last:border-0 hover:bg-[var(--bg-elevated)]">
                 <td className="px-4 py-3 font-semibold">{w.nom}</td>
                 <td className="px-4 py-3">{new Date(w.created_at).toLocaleDateString(locale)}</td>

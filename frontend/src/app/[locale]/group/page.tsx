@@ -4,26 +4,25 @@ import { useEffect, useState, useRef, useCallback } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useTranslations, useLocale } from 'next-intl'
 import { AnimatePresence, motion } from 'framer-motion'
-import { fetchCards, completeSession, getFacilitatorMessage, startAgentConversation } from '@/lib/api'
+import { fetchCards, completeSession, startAgentConversation } from '@/lib/api'
 import FacilitatorModal from '@/components/chat/FacilitatorModal'
 import CoachMenu from '@/components/chat/CoachMenu'
 import AgentResponseDrawer, { AgentRoleType } from '@/components/chat/AgentResponseDrawer'
-import { Lightbulb, Brain, ThumbsUp, ThumbsDown, Check, X, Mic, Square, Users } from 'lucide-react'
+import { Brain, ThumbsUp, ThumbsDown, Check, X, Mic, Square, Users } from 'lucide-react'
 import { useGroupStore, type ServerState } from '@/store/useGroupStore'
 import { useAuthStore } from '@/store/useAuthStore'
 import {
   useGroupSessionStore,
   SessionStoreContext,
   PHASE_ORDER,
-  PHASE_LABELS,
-  PHASE_DESCRIPTIONS,
 } from '@/store/useSessionStore'
 import { useAudioRecorder } from '@/lib/useAudioRecorder'
 import GroupResults from '@/components/GroupResults'
 import { RatingPill } from '@/components/RatingPill'
 import type { CardPhase } from '@/types'
+import { useHydrated } from '@/lib/useHydrated'
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
+import { API_URL } from '@/lib/config'
 
 const PHASE_CONFIG: Record<CardPhase, { color: string; glow: string; border: string; icon: string; label: string }> = {
   understand: { color: '#5B7C99', glow: 'rgba(91,124,153,0.25)', border: 'rgba(91,124,153,0.45)', icon: 'A', label: 'Understand' },
@@ -50,9 +49,9 @@ export default function GroupPage() {
 
   // Group WS
   const {
-    connect, disconnect, isConnected, participants, participantsSubmitted, chatMessages,
+    connect, disconnect, isConnected, connectionStatus, facilitatorMessages, participants, participantsSubmitted, chatMessages,
     sendMessage, clientId, groupPhaseState, groupJustificationText, groupVotes, setGroupJustificationText,
-    participantsProgress, reportProgress
+    reportProgress
   } = useGroupStore()
 
   // Per-participant session store (individual card navigation)
@@ -65,27 +64,26 @@ export default function GroupPage() {
     phaseCardIndices, setPhaseCardIndex,
   } = useGroupSessionStore()
 
-  const [loadingCards, setLoadingCards] = useState(!cards)
+  const [cardsFetchFailed, setCardsFetchFailed] = useState(false)
+  const loadingCards = !cards && !cardsFetchFailed
   const [chatInput, setChatInput] = useState('')
   const [answerSubmitted, setAnswerSubmitted] = useState(false)
   const [allPhasesComplete, setAllPhasesComplete] = useState(false)
   const [workshopAdminId, setWorkshopAdminId] = useState<string | null>(null)
-  const [isHydrated, setIsHydrated] = useState(false)
+  const isHydrated = useHydrated()
 
   // AI Agent States
-  const [isFacilitatorOpen, setIsFacilitatorOpen] = useState(false)
-  const [facilitatorContent, setFacilitatorContent] = useState('')
+  // The facilitator message is generated once for the group on the server and broadcast
+  // (undefined = on its way, null = generation failed → default text)
+  const [facilitatorDismissedFor, setFacilitatorDismissedFor] = useState<string | null>(null)
+  const facilitatorMessage = facilitatorMessages[`${currentPhase}:${locale}`]
+  const isFacilitatorOpen = isConnected && !!currentPhase && facilitatorDismissedFor !== currentPhase
   const [isCoachMenuOpen, setIsCoachMenuOpen] = useState(false)
   const [isResponseDrawerOpen, setIsResponseDrawerOpen] = useState(false)
   const [responseAgentType, setResponseAgentType] = useState<AgentRoleType>(null)
   const [conversationId, setConversationId] = useState('')
   const [initialAgentMessage, setInitialAgentMessage] = useState('')
-  const [agentLoading, setAgentLoading] = useState(false)
   const chatRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    setIsHydrated(true)
-  }, [])
 
   // ── Per-card timer ────────────────────────────────────────────────────────
   const timerRef = useRef<number>(0)
@@ -126,27 +124,15 @@ export default function GroupPage() {
   }, [isHydrated, sessionId, workshopId, locale, router, token, setSession, reset, connect, disconnect])
 
   // ── 1.5 AI Agent Handlers ────────────────────────────────────────────────────
+  // Ask for the phase's facilitator message when a phase starts and after each (re)connect.
+  // The server calls the LLM once per group; concurrent requests are deduplicated.
   useEffect(() => {
-    if (!isHydrated || !sessionId || !currentPhase) return
-    async function triggerFacilitator() {
-      setAgentLoading(true)
-      setIsFacilitatorOpen(true)
-      try {
-        const res = await getFacilitatorMessage(sessionId!, currentPhase)
-        setFacilitatorContent(res.message)
-      } catch (err) {
-        console.error(err)
-        setFacilitatorContent(t('agent_welcome_default'))
-      } finally {
-        setAgentLoading(false)
-      }
-    }
-    triggerFacilitator()
-  }, [currentPhase, isHydrated, sessionId, t])
+    if (!isHydrated || !sessionId || !currentPhase || !isConnected) return
+    sendMessage('request_facilitator', { locale })
+  }, [currentPhase, isConnected, isHydrated, sessionId, locale, sendMessage])
 
   async function handleCoachStrategy(strategyName: string) {
     if (!token || !currentCard) return
-    setAgentLoading(true)
     setResponseAgentType('coach')
     setIsCoachMenuOpen(false)
     try {
@@ -165,14 +151,11 @@ export default function GroupPage() {
       setInitialAgentMessage(t('coach_error'))
       setConversationId('error')
       setIsResponseDrawerOpen(true)
-    } finally {
-      setAgentLoading(false)
     }
   }
 
   async function handleEnlightenMe() {
     if (!token || !currentCard) return
-    setAgentLoading(true)
     setResponseAgentType('creativity')
     try {
       const { conversation_id, message } = await startAgentConversation(
@@ -190,8 +173,6 @@ export default function GroupPage() {
       setInitialAgentMessage(t('creativity_error'))
       setConversationId('error')
       setIsResponseDrawerOpen(true)
-    } finally {
-      setAgentLoading(false)
     }
   }
 
@@ -200,10 +181,8 @@ export default function GroupPage() {
     if (!cards) {
       // One shared deck for the whole group (discipline decks would show members different cards)
       fetchCards()
-        .then(c => { setCards(c); setLoadingCards(false) })
-        .catch(() => setLoadingCards(false))
-    } else {
-      setLoadingCards(false)
+        .then(c => { setCards(c) })
+        .catch(() => setCardsFetchFailed(true))
     }
   }, [cards, setCards])
 
@@ -241,22 +220,6 @@ export default function GroupPage() {
     }
   }, [currentPhase, phaseCardIndices, cards, clientId, reportProgress, getCurrentPhaseIndex])
 
-  // Check if all participants are at current step
-  const allReady = participants.every(p => {
-      const progress = participantsProgress[p]
-      const phaseIndex = getCurrentPhaseIndex()
-      const cardIndex = phaseCardIndices[currentPhase] ?? 0
-      return progress === phaseIndex * 100 + cardIndex
-  })
-  
-  const handleNext = () => {
-    if (!allReady && user?.id !== workshopAdminId) {
-        alert(t('waiting_others_alert'))
-        return
-    }
-    const elapsed = stopTimer()
-    goToNextCard(elapsed)
-  }
 
   // ── 5. WS Navigation Listeners ────────────────────────────────────────────────
   useEffect(() => {
@@ -394,7 +357,8 @@ export default function GroupPage() {
 
   if (!isHydrated || !sessionId) return null
 
-  if (loadingCards || !isConnected) {
+  // Full-page wait only for the first connection; a reconnect keeps the page and shows a banner
+  if (loadingCards || (!isConnected && connectionStatus !== 'reconnecting')) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--bg-base)' }}>
         <motion.div
@@ -420,6 +384,22 @@ export default function GroupPage() {
 
   return (
     <SessionStoreContext.Provider value={useGroupSessionStore}>
+    {connectionStatus === 'reconnecting' && (
+      <div
+        role="status"
+        aria-live="polite"
+        className="fixed top-3 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold shadow-lg"
+        style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d' }}
+      >
+        <motion.span
+          className="inline-block w-3 h-3 rounded-full border-2 border-t-transparent"
+          style={{ borderColor: '#92400e', borderTopColor: 'transparent' }}
+          animate={{ rotate: 360 }}
+          transition={{ duration: 0.8, repeat: Infinity, ease: 'linear' }}
+        />
+        {t('reconnecting')}
+      </div>
+    )}
     <div className="min-h-screen flex flex-col md:flex-row" style={{ background: 'var(--bg-base)' }}>
 
       {/* ── LEFT: Card + Individual Answer ── */}
@@ -888,9 +868,9 @@ export default function GroupPage() {
       {/* ── AI Agent Modals ── */}
       <FacilitatorModal
         isOpen={isFacilitatorOpen}
-        onClose={() => setIsFacilitatorOpen(false)}
-        content={facilitatorContent}
-        isLoading={agentLoading}
+        onClose={() => setFacilitatorDismissedFor(currentPhase)}
+        content={facilitatorMessage ?? t('agent_welcome_default')}
+        isLoading={facilitatorMessage === undefined}
       />
       <CoachMenu
         isOpen={isCoachMenuOpen}

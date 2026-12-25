@@ -13,7 +13,6 @@ const DECK_SEQUENCE = PHASE_ORDER.map((phase) => ({ phase, ...PHASE_DECK_INFO[ph
 
 const container: Variants = { hidden: {}, show: { transition: { staggerChildren: 0.12 } } }
 const item: Variants = { hidden: { opacity: 0, y: 28 }, show: { opacity: 1, y: 0, transition: { duration: 0.6, ease: [0.25, 0.1, 0.25, 1] } } }
-const cardAnim: Variants = { hidden: { opacity: 0, y: 32, scale: 0.96 }, show: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.5, ease: [0.25, 0.1, 0.25, 1] } } }
 
 // Fan animation variant calculating horizontal spread, fan rotation, and natural arc
 const heroDeckAnim: Variants = {

@@ -21,6 +21,8 @@ import { useAuthStore } from '@/store/useAuthStore'
 import { UserPlus, Trash2, Users, BarChart2, Download, Library } from 'lucide-react'
 import { fetchSessionLibrary, type LibrarySession } from '@/lib/api'
 import { StatusBadge, formatDate } from '@/components/ResultsBits'
+import { errorMessage } from '@/lib/errors'
+import { API_URL } from '@/lib/config'
 import './export.css'
 
 interface OverviewStats {
@@ -73,7 +75,7 @@ export default function AdminDashboardPage() {
 
   // Student management state (teachers only)
   const [students, setStudents] = useState<Student[]>([])
-  const [studentsLoading, setStudentsLoading] = useState(false)
+  const [studentsLoading, setStudentsLoading] = useState(true)
   const [newStudentEmail, setNewStudentEmail] = useState('')
   const [addingStudent, setAddingStudent] = useState(false)
   const [studentError, setStudentError] = useState<string | null>(null)
@@ -84,8 +86,6 @@ export default function AdminDashboardPage() {
     if (activeTab !== 'library' || !isAuthenticated) return
     fetchSessionLibrary().then(setLibrary).catch(() => setLibrary([]))
   }, [activeTab, isAuthenticated])
-
-  const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 
   // Guard: only admin or teacher can access
   useEffect(() => {
@@ -108,36 +108,38 @@ export default function AdminDashboardPage() {
         })
         if (!res.ok) throw new Error('Failed to fetch stats')
         setStats(await res.json())
-      } catch (err: any) {
-        setError(err.message)
+      } catch (err) {
+        setError(errorMessage(err))
       } finally {
         setLoading(false)
       }
     }
 
     fetchStats()
-  }, [isAuthenticated, isAdmin, isTeacher, token, API_URL])
+  }, [isAuthenticated, isAdmin, isTeacher, token])
 
-  // Fetch students when tab changes (teachers only)
+  // Fetch students when tab changes (teachers only).
+  // studentsLoading starts true so the first visit shows the spinner; later
+  // refreshes keep the current list visible instead of blanking it.
   useEffect(() => {
     if (activeTab !== 'students' || !isAuthenticated) return
-    fetchStudents()
-  }, [activeTab, isAuthenticated])
 
-  async function fetchStudents() {
-    setStudentsLoading(true)
-    try {
-      const res = await fetch(`${API_URL}/api/teacher/students`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      })
-      if (!res.ok) throw new Error('Failed to fetch students')
-      setStudents(await res.json())
-    } catch (err: any) {
-      setStudentError(err.message)
-    } finally {
-      setStudentsLoading(false)
+    async function fetchStudents() {
+      try {
+        const res = await fetch(`${API_URL}/api/teacher/students`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        })
+        if (!res.ok) throw new Error('Failed to fetch students')
+        setStudents(await res.json())
+      } catch (err) {
+        setStudentError(errorMessage(err))
+      } finally {
+        setStudentsLoading(false)
+      }
     }
-  }
+
+    fetchStudents()
+  }, [activeTab, isAuthenticated, token])
 
   async function handleAddStudent(e: React.FormEvent) {
     e.preventDefault()
@@ -157,8 +159,8 @@ export default function AdminDashboardPage() {
       if (!res.ok) throw new Error(data.detail || 'Failed to add student')
       setStudents((prev) => [...prev, data])
       setNewStudentEmail('')
-    } catch (err: any) {
-      setStudentError(err.message)
+    } catch (err) {
+      setStudentError(errorMessage(err))
     } finally {
       setAddingStudent(false)
     }
@@ -172,8 +174,8 @@ export default function AdminDashboardPage() {
       })
       if (!res.ok) throw new Error('Failed to remove student')
       setStudents((prev) => prev.filter((s) => s.id !== studentId))
-    } catch (err: any) {
-      setStudentError(err.message)
+    } catch (err) {
+      setStudentError(errorMessage(err))
     }
   }
 

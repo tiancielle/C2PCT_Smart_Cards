@@ -52,13 +52,17 @@ export default function AgentResponseDrawer({
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
-  // Initialise chat with the first question when drawer opens
-  useEffect(() => {
-    if (isOpen && initialMessage) {
-      setMessages([{ role: 'assistant', content: initialMessage }])
+  // Initialise chat with the first question when the drawer opens (or the
+  // first question changes while open). Done during render, not in an effect.
+  const openKey = isOpen && initialMessage ? initialMessage : null
+  const [prevOpenKey, setPrevOpenKey] = useState<string | null>(null)
+  if (openKey !== prevOpenKey) {
+    setPrevOpenKey(openKey)
+    if (openKey) {
+      setMessages([{ role: 'assistant', content: openKey }])
       setInput('')
     }
-  }, [isOpen, initialMessage])
+  }
 
   // Scroll to bottom whenever messages change
   useEffect(() => {

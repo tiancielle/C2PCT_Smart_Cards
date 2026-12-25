@@ -8,7 +8,9 @@ import { motion } from 'framer-motion'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useSessionStore } from '@/store/useSessionStore'
 import { createSession, fetchWorkshops, fetchPendingInvitations, acceptInvitation, rejectInvitation, createWorkshop, fetchMyTeachers, respondToTeacher, type TeacherLink } from '@/lib/api'
+import type { PendingInvitation, Workshop } from '@/types'
 import { Sparkles, ThumbsUp, Brain, Users, FolderOpen } from 'lucide-react'
+import { useHydrated } from '@/lib/useHydrated'
 
 export default function DashboardPage() {
   const t = useTranslations('dashboard')
@@ -17,16 +19,12 @@ export default function DashboardPage() {
   const { user, token, isAuthenticated, logout } = useAuthStore()
   const { userInteractions, reset, setSession } = useSessionStore()
 
-  const [workshops, setWorkshops] = useState<any[]>([])
-  const [invitations, setInvitations] = useState<any[]>([])
+  const [workshops, setWorkshops] = useState<Workshop[]>([])
+  const [invitations, setInvitations] = useState<PendingInvitation[]>([])
   const [teachers, setTeachers] = useState<TeacherLink[]>([])
   const [isCreating, setIsCreating] = useState(false)
   const [newWorkshopName, setNewWorkshopName] = useState('')
-  const [isHydrated, setIsHydrated] = useState(false)
-
-  useEffect(() => {
-    setIsHydrated(true)
-  }, [])
+  const isHydrated = useHydrated()
 
   useEffect(() => {
     if (isHydrated && (!isAuthenticated || !user)) {
@@ -53,8 +51,8 @@ export default function DashboardPage() {
     try {
       const ws = await fetchWorkshops(token)
       setWorkshops(ws)
-    } catch (err: any) {
-      if (err?.status === 401 || String(err).includes('401')) {
+    } catch (err) {
+      if ((err as { status?: number } | null)?.status === 401 || String(err).includes('401')) {
         logout()
         router.replace(`/${locale}/login`)
         return

@@ -6,6 +6,8 @@ import { useLocale, useTranslations } from 'next-intl'
 import { motion } from 'framer-motion'
 import { useAuthStore } from '@/store/useAuthStore'
 import { fetchWorkshopDetails, inviteToWorkshop, startWorkshopSession, fetchActiveWorkshopSessions } from '@/lib/api'
+import { useHydrated } from '@/lib/useHydrated'
+import { API_URL } from '@/lib/config'
 
 export default function WorkshopHubPage({ params }: { params: Promise<{ locale: string; id: string }> }) {
   const { id: workshopId } = use(params)
@@ -20,11 +22,7 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
   const [students, setStudents] = useState<Array<{ id: string; email: string; status: string }>>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [isHydrated, setIsHydrated] = useState(false)
-
-  useEffect(() => {
-    setIsHydrated(true)
-  }, [])
+  const isHydrated = useHydrated()
 
   useEffect(() => {
     if (isHydrated && !isAuthenticated) {
@@ -64,7 +62,7 @@ export default function WorkshopHubPage({ params }: { params: Promise<{ locale: 
   const canInviteStudents = user?.role === 'teacher' || user?.role === 'admin'
   useEffect(() => {
     if (!token || !canInviteStudents) return
-    fetch(`${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'}/api/teacher/students`, {
+    fetch(`${API_URL}/api/teacher/students`, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(res => (res.ok ? res.json() : []))

@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import { AnimatePresence, motion } from 'framer-motion'
-import { getFacilitatorMessage, startAgentConversation, fetchCards, completeSession, createSession } from '@/lib/api'
+import { getFacilitatorMessage, startAgentConversation, fetchCards } from '@/lib/api'
 import { useAudioRecorder } from '@/lib/useAudioRecorder'
+import type { Card } from '@/types'
 import { useAuthStore } from '@/store/useAuthStore'
 import FacilitatorModal from '@/components/chat/FacilitatorModal'
 import CoachMenu from '@/components/chat/CoachMenu'
@@ -18,6 +19,7 @@ import {
   PHASE_ORDER,
   useSessionStore,
 } from '@/store/useSessionStore'
+import { useHydrated } from '@/lib/useHydrated'
 
 function ArrowIcon({ direction }: { direction: 'left' | 'right' }) {
   return (
@@ -79,10 +81,10 @@ export default function CardsPage() {
   const [initialAgentMessage, setInitialAgentMessage] = useState('')
   const [agentLoading, setAgentLoading] = useState(false)
 
-  const [loadingCards, setLoadingCards] = useState(!cards)
+  const loadingCards = !cards
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [showPreEval, setShowPreEval] = useState(false)
+
   const [tempPreConfidence, setTempPreConfidence] = useState(5)
   const [showPhaseEval, setShowPhaseEval] = useState(false)
   const [phaseDifficulty, setPhaseDifficulty] = useState(5)
@@ -90,10 +92,18 @@ export default function CardsPage() {
   const [dragging, setDragging] = useState(false)
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 })
   const [customQuestion, setCustomQuestion] = useState('')
-  const [isHydrated, setIsHydrated] = useState(false)
+  const isHydrated = useHydrated()
   const [ratingPulse, setRatingPulse] = useState(false)
-  // Intro guide
-  const [isFullIntroOpen, setIsFullIntroOpen] = useState(false)
+  // Intro guide: the full intro is shown once, when cards are first loaded,
+  // until the user dismisses it (markIntroGuideShown).
+  const isFullIntroOpen = isHydrated && !!cards && !introGuideShown
+
+  // Pre-session confidence question: shown on the very first card until answered.
+  const showPreEval =
+    preConfidence === null &&
+    getCurrentPhaseIndex() === 0 &&
+    (phaseCardIndices[currentPhase] ?? 0) === 0 &&
+    !!cards
   const [isPhaseGuideOpen, setIsPhaseGuideOpen] = useState(false)
   // Track which phase the guide was last shown for (to avoid repeating)
   const lastGuidePhaseRef = useRef<string | null>(null)
@@ -102,10 +112,6 @@ export default function CardsPage() {
   const [cardInputs, setCardInputs] = useState<
     Record<string, { answer: string; questions: string; rating: 'none' | 'like' | 'dislike' }>
   >({})
-
-  useEffect(() => {
-    setIsHydrated(true)
-  }, [])
 
   const timerRef = useRef(0)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -142,13 +148,8 @@ export default function CardsPage() {
     if (isCompleted) {
       router.replace(`/${locale}/complete`)
     }
-  }, [sessionId, isCompleted, router, locale])
+  }, [isHydrated, sessionId, isCompleted, router, locale])
 
-  // Show full intro guide when cards load for the first time
-  useEffect(() => {
-    if (!isHydrated || !cards || introGuideShown) return
-    setIsFullIntroOpen(true)
-  }, [isHydrated, cards, introGuideShown])
 
   // Show per-phase guide on phase change (after full intro has been shown)
   useEffect(() => {
@@ -191,7 +192,6 @@ export default function CardsPage() {
       fetchCards(user?.discipline || undefined)
         .then((response) => {
           setCards(response)
-          setLoadingCards(false)
         })
         .catch(() => {
           setError(
@@ -199,10 +199,7 @@ export default function CardsPage() {
               fallback: 'Failed to load cards. Is the backend running?',
             })
           )
-          setLoadingCards(false)
         })
-    } else {
-      setLoadingCards(false)
     }
   }, [cards, setCards, user?.discipline, t])
 
@@ -212,6 +209,16 @@ export default function CardsPage() {
   const phaseInfo = PHASE_DECK_INFO[currentPhase]
   const currentCardNumber = (phaseCardIndices[currentPhase] ?? 0) + 1
   const seenInPhase = currentCardNumber
+
+
+  // Reset any in-progress drag when the card changes (adjusting state during
+  // render, as recommended by React, instead of in an effect).
+  const [dragCardId, setDragCardId] = useState(currentCard?.id)
+  if (dragCardId !== currentCard?.id) {
+    setDragCardId(currentCard?.id)
+    setDragOffset({ x: 0, y: 0 })
+    setDragging(false)
+  }
 
   // Sync inputs from persistent cardInputs when current card changes
   useEffect(() => {
@@ -264,21 +271,6 @@ export default function CardsPage() {
     }
   }, [currentCard?.id, showPreEval, showPhaseEval, startTimer])
 
-  useEffect(() => {
-    setDragOffset({ x: 0, y: 0 })
-    setDragging(false)
-  }, [currentCard?.id])
-
-  useEffect(() => {
-    if (
-      preConfidence === null &&
-      currentPhaseIndex === 0 &&
-      (phaseCardIndices[currentPhase] ?? 0) === 0 &&
-      cards
-    ) {
-      setShowPreEval(true)
-    }
-  }, [preConfidence, currentPhaseIndex, currentPhase, phaseCardIndices, cards])
 
   useEffect(() => {
     return () => {
@@ -288,10 +280,8 @@ export default function CardsPage() {
 
   // Pulse rating buttons periodically when no rating selected
   useEffect(() => {
-    if (currentRating !== 'none') {
-      setRatingPulse(false)
-      return
-    }
+    // The pulse is only rendered while currentRating === 'none'.
+    if (currentRating !== 'none') return
     const id = setInterval(() => {
       setRatingPulse(true)
       setTimeout(() => setRatingPulse(false), 1200)
@@ -413,12 +403,12 @@ export default function CardsPage() {
     }
 
     const newInteractions = Object.entries(cardInputs)
-      .filter(([_, input]) => input.answer.trim() !== '' && input.rating !== 'none')
+      .filter(([, input]) => input.answer.trim() !== '' && input.rating !== 'none')
       .map(([cardId, input]) => {
         let realCard = null
         if (cards) {
           for (const phaseArr of Object.values(cards)) {
-            const found = phaseArr.find((c: any) => c.id === cardId)
+            const found = phaseArr.find((c: Card) => c.id === cardId)
             if (found) {
               realCard = found
               break
@@ -473,7 +463,6 @@ export default function CardsPage() {
 
   function closePreEval() {
     setPreConfidence(tempPreConfidence)
-    setShowPreEval(false)
     startTimer()
   }
 
@@ -1106,7 +1095,6 @@ export default function CardsPage() {
         mode="full-intro"
         isOpen={isFullIntroOpen}
         onClose={() => {
-          setIsFullIntroOpen(false)
           markIntroGuideShown()
           // Immediately show the first phase guide
           lastGuidePhaseRef.current = null

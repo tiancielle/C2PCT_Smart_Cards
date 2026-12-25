@@ -7,7 +7,7 @@ import { useTranslations, useLocale } from 'next-intl'
 import type { UserProfile } from '@/lib/api-auth'
 import CountrySelect from '@/components/CountrySelect'
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
+import { API_URL } from '@/lib/config'
 
 const ROLES = ['participant', 'teacher', 'admin'] as const
 const FOS = ['students', 'teachers', 'researchers', 'instructional designers', 'organisations', 'decision makers']

@@ -33,7 +33,11 @@ export default function LoginPage() {
       router.push(`/${locale}/dashboard`)
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : ''
-      setError(msg === 'invalid_credentials' ? t('error_invalid') : t('error_generic'))
+      setError(
+        msg === 'invalid_credentials' ? t('error_invalid')
+          : msg === 'too_many_attempts' ? t('error_too_many')
+          : t('error_generic'),
+      )
     } finally {
       setLoading(false)
     }
