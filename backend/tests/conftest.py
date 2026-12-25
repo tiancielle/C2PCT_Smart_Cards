@@ -16,6 +16,7 @@ from sqlalchemy.pool import StaticPool
 import app.db.models  # noqa: F401
 
 from app.main import app
+from app.core import rate_limit
 from app.db import database
 from app.db.database import Base, get_db
 from app.db.models import Card, CardPhase
@@ -54,6 +55,14 @@ def setup_database():
     Base.metadata.create_all(bind=test_engine)
     yield
     Base.metadata.drop_all(bind=test_engine)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_auth_limits():
+    """Every test starts with empty /auth attempt counters (they are process-wide)."""
+    rate_limit.reset_all()
+    yield
+    rate_limit.reset_all()
 
 
 @pytest.fixture(scope="function")
