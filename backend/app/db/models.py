@@ -19,7 +19,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, String, Text
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy import types as sa_types
 from sqlalchemy.dialects.postgresql import JSONB as PG_JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
@@ -832,12 +832,14 @@ class TeacherStudent(Base):
         PortableUUID(),
         ForeignKey("users.id", ondelete="CASCADE"),
         primary_key=True,
+        index=True,  # ix_teacher_students_teacher_id, created by b1e2f3a4c5d6
         comment="The teacher user.",
     )
     student_id: Mapped[uuid.UUID] = mapped_column(
         PortableUUID(),
         ForeignKey("users.id", ondelete="CASCADE"),
         primary_key=True,
+        index=True,  # ix_teacher_students_student_id, created by b1e2f3a4c5d6
         comment="The student user.",
     )
     linked_at: Mapped[datetime] = mapped_column(
@@ -868,3 +870,113 @@ class TeacherStudent(Base):
 
     def __repr__(self) -> str:
         return f"<TeacherStudent teacher={self.teacher_id} student={self.student_id}>"
+
+
+# ─── BackgroundTask Model ─────────────────────────────────────────────────────
+
+class BackgroundTask(Base):
+    """
+    A unit of work for the worker process (app/worker.py): Observer analysis,
+    e-mails, … The API only inserts rows; the worker claims them with
+    SELECT … FOR UPDATE SKIP LOCKED, so several workers never run the same task.
+    """
+
+    __tablename__ = "background_tasks"
+    __table_args__ = (
+        Index("ix_background_tasks_status_run_after", "status", "run_after"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    kind: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        comment="Task type, e.g. 'observer' or 'email' (see app/worker.py HANDLERS).",
+    )
+    payload: Mapped[dict] = mapped_column(
+        PortableJSONB(),
+        nullable=False,
+        default=dict,
+        comment="JSON arguments for the task handler.",
+    )
+    status: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default="pending",
+        comment="'pending', 'running', 'done' or 'failed'.",
+    )
+    attempts: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        comment="How many times the worker has started this task.",
+    )
+    max_attempts: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=3,
+        comment="After this many failed attempts the task is marked 'failed'.",
+    )
+    run_after: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        comment="The task is not picked up before this time (delays and retry backoff).",
+    )
+    locked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        comment="When a worker claimed the task (status 'running').",
+    )
+    last_error: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+        comment="Error message of the last failed attempt.",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    def __repr__(self) -> str:
+        return f"<BackgroundTask id={self.id} kind={self.kind} status={self.status}>"
+
+
+# ─── GroupSessionState Model ──────────────────────────────────────────────────
+
+class GroupSessionState(Base):
+    """
+    Live state of a group session (phase, card, stage, shared answer, votes,
+    presence, chat, facilitator messages), written on every change by
+    app/core/group_state.py so a backend restart loses nothing. Deleted once the
+    session is finished and everyone has left (the answers themselves are in
+    sessions.card_sequence).
+    """
+
+    __tablename__ = "group_session_states"
+
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        PortableUUID(),
+        ForeignKey("sessions.id", ondelete="CASCADE"),
+        primary_key=True,
+        comment="The group session this live state belongs to.",
+    )
+    state: Mapped[dict] = mapped_column(
+        PortableJSONB(),
+        nullable=False,
+        comment="Server-held session state (see app/core/group_state.new_state).",
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        comment="Last change; states idle for more than 24 h are dropped at startup.",
+    )

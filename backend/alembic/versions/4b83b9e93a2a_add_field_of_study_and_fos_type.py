@@ -1,7 +1,7 @@
 """add_field_of_study_and_fos_type
 
 Revision ID: 4b83b9e93a2a
-Revises: a0d08e448323
+Revises: e1f2a3b4c5d6
 Create Date: 2026-08-16 16:18:41.224924
 
 """
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = '4b83b9e93a2a'
-down_revision: Union[str, None] = 'a0d08e448323'
+down_revision: Union[str, None] = 'e1f2a3b4c5d6'  # was a0d08e448323; see e1f2a3b4c5d6 (B10)
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
