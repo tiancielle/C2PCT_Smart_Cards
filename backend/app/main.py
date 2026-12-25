@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import logging
 
 from app.core.config import settings, SECRET_KEY_IS_RANDOM
-from app.core.redis import redis_manager
+from app.core.group_state import group_state_store
 from app.api.router import router
 from app.api.auth_router import router as auth_router
 import app.db.models  # noqa: F401 — registers ORM models with Base.metadata
@@ -19,19 +19,21 @@ async def lifespan(app: FastAPI):
     if SECRET_KEY_IS_RANDOM and settings.APP_ENV != "development":
         logging.getLogger(__name__).error(
             "SECRET_KEY is not set: using a random key, so logins break on restart and across workers. "
-            "Set SECRET_KEY in the App Service configuration."
+            "Set SECRET_KEY in the environment (.env)."
         )
-    await redis_manager.connect()
+    # Live group sessions survive a restart (state is in the database), but every
+    # connection was dropped: nobody is online until clients reconnect.
+    await group_state_store.reset_after_restart()
     yield
-    # Shutdown
-    await redis_manager.disconnect()
 
 app = FastAPI(
     title="C2PCT Smart Cards API",
     description="Backend API for the C2PCT Card Deck — Phase 2 (Multi-user, Auth, Group Mode)",
     version="0.2.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
+    # API docs are off in production (APP_ENV=production): no public map of the API
+    docs_url="/docs" if settings.API_DOCS_ENABLED else None,
+    redoc_url="/redoc" if settings.API_DOCS_ENABLED else None,
+    openapi_url="/openapi.json" if settings.API_DOCS_ENABLED else None,
     lifespan=lifespan,
 )
 

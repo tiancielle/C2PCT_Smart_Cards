@@ -2,21 +2,21 @@
 Authoritative state for live group sessions.
 
 The server — not the participants' browsers — owns the phase, card, stage,
-submissions, votes, shared answer, chat log and who is online. Late joiners
-get a snapshot of it on connect.
+submissions, votes, shared answer, chat log, presence and the facilitator
+messages. Late joiners and reconnecting clients get a snapshot of it.
 
-Storage follows redis_manager: Redis when connected (shared across workers),
-in-memory otherwise. With the in-memory store the backend must run a single
-worker (see startup.sh).
+Every change is written to the group_session_states table (write-through, with
+an in-process cache for reads), so a backend restart loses nothing. The backend
+runs a single worker (startup.sh): the cache and the per-session locks live in
+that process.
 """
 
 import asyncio
-import json
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from app.core.redis import redis_manager
+import anyio
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +25,7 @@ PHASE_ORDER = [
     "communicate", "evaluate_improve", "metacognition",
 ]
 CHAT_LIMIT = 200
-TTL_SECONDS = 24 * 3600
+IDLE_TTL = timedelta(hours=24)   # unfinished sessions idle for longer are dropped at startup
 
 
 def new_state() -> dict:
@@ -43,6 +43,7 @@ def new_state() -> dict:
         "current_card": None,          # {card_id, question_text, phase}, reported by the host
         "chat": [],
         "history": [],                 # group answer per card, for the AI summary
+        "facilitator": {},             # "<phase>:<locale>" → facilitator message (one LLM call per group)
     }
 
 
@@ -51,40 +52,103 @@ def public_state(state: dict) -> dict:
     return {**state, "online": list(state["online"])}
 
 
+# ─── Database access (sync, run in a worker thread) ──────────────────────────
+
+def _load_state(session_id: str) -> dict | None:
+    from app.db.database import get_session_local
+    from app.db.models import GroupSessionState
+
+    db = get_session_local()()
+    try:
+        row = db.get(GroupSessionState, uuid.UUID(session_id))
+        return dict(row.state) if row else None
+    finally:
+        db.close()
+
+
+def _write_state(session_id: str, state: dict) -> None:
+    from app.db.database import get_session_local
+    from app.db.models import GroupSessionState
+
+    db = get_session_local()()
+    try:
+        db.merge(GroupSessionState(
+            session_id=uuid.UUID(session_id), state=state, updated_at=datetime.now(timezone.utc),
+        ))
+        db.commit()
+    finally:
+        db.close()
+
+
+def _delete_state(session_id: str) -> None:
+    from app.db.database import get_session_local
+    from app.db.models import GroupSessionState
+
+    db = get_session_local()()
+    try:
+        db.query(GroupSessionState).filter(GroupSessionState.session_id == uuid.UUID(session_id)).delete()
+        db.commit()
+    finally:
+        db.close()
+
+
+def _reset_presence_and_expire() -> tuple[int, int]:
+    """After a restart no socket is open: clear presence; drop long-idle states."""
+    from app.db.database import get_session_local
+    from app.db.models import GroupSessionState
+
+    db = get_session_local()()
+    try:
+        cutoff = datetime.now(timezone.utc) - IDLE_TTL
+        reset = expired = 0
+        for row in db.query(GroupSessionState).all():
+            updated = row.updated_at if row.updated_at.tzinfo else row.updated_at.replace(tzinfo=timezone.utc)
+            if updated < cutoff:
+                db.delete(row)
+                expired += 1
+            elif row.state.get("online"):
+                row.state = {**row.state, "online": {}}
+                reset += 1
+        db.commit()
+        return reset, expired
+    finally:
+        db.close()
+
+
 class GroupStateStore:
     def __init__(self) -> None:
-        self._local: dict[str, dict] = {}
+        self._local: dict[str, dict] = {}       # cache of the persisted states
         self._locks: dict[str, asyncio.Lock] = {}
 
     def lock(self, session_id: str) -> asyncio.Lock:
         return self._locks.setdefault(session_id, asyncio.Lock())
 
     async def get(self, session_id: str) -> dict:
-        if redis_manager._is_connected and redis_manager.redis:
-            try:
-                raw = await redis_manager.redis.get(f"group_state:{session_id}")
-                return json.loads(raw) if raw else new_state()
-            except Exception as e:
-                logger.warning(f"Redis read failed for group state, using memory: {e}")
-        return self._local.get(session_id) or new_state()
+        state = self._local.get(session_id)
+        if state is None:
+            stored = await anyio.to_thread.run_sync(_load_state, session_id)
+            # Fill keys added after the state was stored
+            state = {**new_state(), **stored} if stored else new_state()
+            self._local[session_id] = state
+        return state
 
     async def save(self, session_id: str, state: dict) -> None:
-        if redis_manager._is_connected and redis_manager.redis:
-            try:
-                await redis_manager.redis.setex(f"group_state:{session_id}", TTL_SECONDS, json.dumps(state))
-                return
-            except Exception as e:
-                logger.warning(f"Redis write failed for group state, using memory: {e}")
         self._local[session_id] = state
+        await anyio.to_thread.run_sync(_write_state, session_id, state)
 
     async def delete(self, session_id: str) -> None:
-        if redis_manager._is_connected and redis_manager.redis:
-            try:
-                await redis_manager.redis.delete(f"group_state:{session_id}")
-            except Exception as e:
-                logger.warning(f"Redis delete failed for group state: {e}")
         self._local.pop(session_id, None)
         self._locks.pop(session_id, None)
+        await anyio.to_thread.run_sync(_delete_state, session_id)
+
+    async def reset_after_restart(self) -> None:
+        self._local.clear()
+        try:
+            reset, expired = await anyio.to_thread.run_sync(_reset_presence_and_expire)
+            if reset or expired:
+                logger.info(f"Group states: presence cleared for {reset}, {expired} idle state(s) dropped.")
+        except Exception as e:  # noqa: BLE001 — e.g. table not migrated yet: do not block startup
+            logger.error(f"Could not reset group session states at startup: {e}")
 
 
 group_state_store = GroupStateStore()

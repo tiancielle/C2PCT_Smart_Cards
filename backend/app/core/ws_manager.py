@@ -1,62 +1,59 @@
+"""
+WebSocket connections of live group sessions, held by this process.
+
+The backend runs a single gunicorn worker (startup.sh), so every member of a
+session is connected to this process and a broadcast is a plain loop over the
+local sockets: no message broker (Redis) is needed. The session state itself is
+persisted in the database (app/core/group_state.py), so a restart loses nothing:
+clients reconnect and receive a fresh snapshot.
+"""
+
 import json
 import logging
 from typing import Dict, List
 
 from fastapi import WebSocket
-from app.core.redis import redis_manager
 
 logger = logging.getLogger(__name__)
-
-CONTROL_CHANNEL = "ws_control"
 
 
 class ConnectionManager:
     def __init__(self):
-        # Maps group_id -> list of active WebSocket connections in this local worker
+        # group_id (session or workshop id) -> open WebSocket connections
         self.active_connections: Dict[str, List[WebSocket]] = {}
         # websocket -> (user_id, workshop_id), used to kick removed students
         self._meta: Dict[WebSocket, tuple[str, str]] = {}
-        # Keeps track of whether we've already subscribed to the redis channel for a group
-        self._subscribed_groups = set()
-        self._control_subscribed = False
 
     async def connect(self, websocket: WebSocket, group_id: str, user_id: str, workshop_id: str):
         """Register an already-accepted websocket."""
-        if group_id not in self.active_connections:
-            self.active_connections[group_id] = []
-        self.active_connections[group_id].append(websocket)
+        self.active_connections.setdefault(group_id, []).append(websocket)
         self._meta[websocket] = (user_id, workshop_id)
-
-        # If this is the first connection on this worker for this group, subscribe to Redis
-        if group_id not in self._subscribed_groups:
-            await redis_manager.subscribe(
-                channel=f"group_{group_id}",
-                callback=self._pubsub_callback(group_id)
-            )
-            self._subscribed_groups.add(group_id)
-        if not self._control_subscribed:
-            await redis_manager.subscribe(channel=CONTROL_CHANNEL, callback=self._on_control)
-            self._control_subscribed = True
 
     def disconnect(self, websocket: WebSocket, group_id: str):
         self._meta.pop(websocket, None)
-        if group_id in self.active_connections:
-            if websocket in self.active_connections[group_id]:
-                self.active_connections[group_id].remove(websocket)
-            if len(self.active_connections[group_id]) == 0:
+        connections = self.active_connections.get(group_id)
+        if connections is not None:
+            if websocket in connections:
+                connections.remove(websocket)
+            if not connections:
                 del self.active_connections[group_id]
-                # Note: We keep the redis subscription alive for simplicity,
-                # or we could unsubscribe if we added that to RedisPubSubManager.
 
     async def broadcast(self, group_id: str, message: dict):
-        """
-        Sends a message to all users in the group, across ALL workers, via Redis.
-        """
-        await redis_manager.publish(f"group_{group_id}", message)
+        """Send a message to every connection of the group."""
+        text = json.dumps(message)
+        dead = []
+        for connection in list(self.active_connections.get(group_id, [])):
+            try:
+                await connection.send_text(text)
+            except Exception as e:  # noqa: BLE001 — a closed socket must not stop the others
+                logger.info(f"Dropping a closed websocket: {e}")
+                dead.append(connection)
+        for connection in dead:
+            self.disconnect(connection, group_id)
 
     async def kick(self, user_id: str, workshop_ids: list[str]):
-        """Close a user's live connections to these workshops, on every worker."""
-        await redis_manager.publish(CONTROL_CHANNEL, {"action": "kick", "user_id": user_id, "workshop_ids": workshop_ids})
+        """Close a user's live connections to these workshops."""
+        await self._on_control(json.dumps({"action": "kick", "user_id": user_id, "workshop_ids": workshop_ids}))
 
     async def _on_control(self, message_str: str):
         msg = json.loads(message_str)
@@ -66,28 +63,8 @@ class ConnectionManager:
             if uid == msg["user_id"] and wid in msg["workshop_ids"]:
                 try:
                     await ws.close(code=4003)
-                except Exception:
+                except Exception:  # noqa: BLE001
                     pass
 
-    def _pubsub_callback(self, group_id: str):
-        """
-        Returns an async callback that gets called whenever a message is published
-        to this group's Redis channel. It forwards the message to all LOCAL websockets.
-        """
-        async def callback(message_str: str):
-            connections = self.active_connections.get(group_id, [])
-            dead_connections = []
-            for connection in connections:
-                try:
-                    await connection.send_text(message_str)
-                except Exception as e:
-                    logger.error(f"Error sending message to websocket: {e}")
-                    dead_connections.append(connection)
-
-            # Cleanup any dead connections
-            for dead in dead_connections:
-                self.disconnect(dead, group_id)
-
-        return callback
 
 ws_manager = ConnectionManager()

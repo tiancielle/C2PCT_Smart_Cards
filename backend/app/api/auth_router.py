@@ -9,11 +9,18 @@ Endpoints:
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DBSession
 
 from app.core.config import settings
+from app.core.rate_limit import (
+    client_ip,
+    login_failures_per_email,
+    login_failures_per_ip,
+    raise_if_limited,
+    registrations_per_ip,
+)
 from app.core.security import create_access_token, verify_password
 from app.db.database import get_db
 from app.db.crud_auth import create_user, get_user_by_email
@@ -38,7 +45,10 @@ DbDep = Annotated[DBSession, Depends(get_db)]
         "does not need to log in separately after registration."
     ),
 )
-def register(payload: RegisterRequest, db: DbDep) -> TokenResponse:
+def register(payload: RegisterRequest, db: DbDep, request: Request) -> TokenResponse:
+    ip = client_ip(request)
+    raise_if_limited((registrations_per_ip, ip))
+    registrations_per_ip.hit(ip)
     try:
         user = create_user(db, payload)
     except IntegrityError:
@@ -64,7 +74,12 @@ def register(payload: RegisterRequest, db: DbDep) -> TokenResponse:
     summary="Login and receive a JWT access token",
     description="Validates email/password and returns a signed JWT on success.",
 )
-def login(payload: LoginRequest, db: DbDep) -> TokenResponse:
+def login(payload: LoginRequest, db: DbDep, request: Request) -> TokenResponse:
+    ip = client_ip(request)
+    email_key = payload.email.strip().lower()
+    # Checked before the password: a blocked caller learns nothing, even with the right one
+    raise_if_limited((login_failures_per_email, email_key), (login_failures_per_ip, ip))
+
     user = get_user_by_email(db, payload.email)
 
     # Use a constant-time comparison to prevent timing attacks:
@@ -74,12 +89,16 @@ def login(payload: LoginRequest, db: DbDep) -> TokenResponse:
     )
 
     if user is None or not password_ok:
+        login_failures_per_email.hit(email_key)
+        login_failures_per_ip.hit(ip)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    # A successful login clears the address's failures (not the IP's: other accounts)
+    login_failures_per_email.reset(email_key)
     token = create_access_token(subject=str(user.id), role=user.role)
     return TokenResponse(
         access_token=token,

@@ -16,7 +16,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Annotated, Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session as DBSession
 from sqlalchemy import select
 
@@ -261,10 +261,9 @@ def complete_session(
     session_id: uuid.UUID,
     payload: CompleteSessionRequest,
     db: DbDep,
-    background_tasks: BackgroundTasks,
     current_user: OptionalUser = None,
 ) -> CompleteSessionResponse:
-    from app.agents.observer import run_observer_in_background
+    from app.core.tasks import enqueue_task
 
     session = _get_authorized_session(db, session_id, current_user)
 
@@ -329,10 +328,10 @@ def complete_session(
             })
         completed.card_sequence = sequence
 
+    # Extract cognitive indicators in the worker process (LLM calls are slow);
+    # committed together with the session so the task is never lost.
+    enqueue_task(db, "observer", {"session_id": str(completed.id)})
     db.commit()
-
-    # Extract cognitive indicators after the response is sent (LLM calls are slow)
-    background_tasks.add_task(run_observer_in_background, completed.id)
 
     return CompleteSessionResponse(
         session_id=completed.id,
@@ -497,7 +496,15 @@ import os
 from fastapi import UploadFile, File
 from app.db.models import AudioRecording
 
-AUDIO_UPLOAD_DIR = os.getenv("AUDIO_UPLOAD_DIR", "/tmp/c2pct_audio")
+from app.core.config import settings
+
+# File extension per accepted MIME type (never taken from the client's file name)
+AUDIO_EXTENSIONS = {
+    "audio/webm": "webm", "audio/ogg": "ogg", "audio/mpeg": "mp3",
+    "audio/mp4": "m4a", "audio/wav": "wav", "audio/x-wav": "wav",
+}
+AUDIO_CHUNK_BYTES = 1024 * 1024
+
 
 @router.post(
     "/sessions/{session_id}/audio",
@@ -512,15 +519,37 @@ async def upload_audio(
 ):
     _get_authorized_session(db, session_id, current_user)
 
-    # Save file locally (swap for Supabase Storage upload in production)
-    os.makedirs(AUDIO_UPLOAD_DIR, exist_ok=True)
-    ext = file.filename.rsplit(".", 1)[-1] if file.filename else "webm"
-    filename = f"{session_id}_{uuid.uuid4().hex[:8]}.{ext}"
-    file_path = os.path.join(AUDIO_UPLOAD_DIR, filename)
+    # "audio/webm;codecs=opus" → "audio/webm"
+    content_type = (file.content_type or "").split(";", 1)[0].strip().lower()
+    if content_type not in settings.AUDIO_ALLOWED_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail=f"Unsupported audio type {content_type or '(none)'}. Allowed: {', '.join(sorted(settings.AUDIO_ALLOWED_TYPES))}.",
+        )
+    too_large = HTTPException(
+        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+        detail=f"Audio file too large (max {settings.AUDIO_MAX_BYTES // (1024 * 1024)} MB).",
+    )
+    if file.size is not None and file.size > settings.AUDIO_MAX_BYTES:
+        raise too_large
 
-    contents = await file.read()
-    with open(file_path, "wb") as f:
-        f.write(contents)
+    # Persistent folder on disk (AUDIO_STORAGE_DIR); copied in chunks so a large file is never held in memory
+    os.makedirs(settings.AUDIO_STORAGE_DIR, exist_ok=True)
+    ext = AUDIO_EXTENSIONS.get(content_type, "bin")
+    filename = f"{session_id}_{uuid.uuid4().hex[:8]}.{ext}"
+    file_path = os.path.join(settings.AUDIO_STORAGE_DIR, filename)
+
+    written = 0
+    try:
+        with open(file_path, "wb") as f:
+            while chunk := await file.read(AUDIO_CHUNK_BYTES):
+                written += len(chunk)
+                if written > settings.AUDIO_MAX_BYTES:
+                    raise too_large
+                f.write(chunk)
+    except HTTPException:
+        os.remove(file_path)
+        raise
 
     recording = AudioRecording(
         session_id=session_id,
@@ -532,7 +561,8 @@ async def upload_audio(
     db.commit()
     db.refresh(recording)
 
-    return {"recording_id": recording.id, "status": "pending", "file_path": file_path}
+    # Only the generated file name goes back to the browser, never the server path.
+    return {"recording_id": recording.id, "status": "pending", "filename": filename}
 
 
 # ─────────────────────────────────────────────────────────────────────────────

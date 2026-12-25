@@ -23,7 +23,12 @@ router = APIRouter(prefix="/ws", tags=["WebSockets"])
 AUTH_TIMEOUT_SECONDS = 10
 # Members save their last card right after the final broadcast; give those saves time to land
 OBSERVER_GRACE_SECONDS = 30
-_background_tasks: set[asyncio.Task] = set()
+LOCALES = ("en", "fr", "es", "ar")
+
+# Facilitator generations in progress ("<session>:<phase>:<locale>"): a second request for the
+# same key while the LLM is answering is ignored, its result is broadcast to everyone anyway.
+_facilitator_inflight: set[str] = set()
+_background: set[asyncio.Task] = set()
 
 
 async def _read_token(websocket: WebSocket, token: str | None) -> str | None:
@@ -94,12 +99,16 @@ async def workshop_websocket_endpoint(
 # ─── Server-authoritative group session ───────────────────────────────────────
 
 def _mark_completed(session_id: str) -> None:
+    """Close the session and queue one Observer run (worker), in the same transaction."""
+    from app.core.tasks import enqueue_task
+
     db = get_session_local()()
     try:
         session = db.get(Session, uuid.UUID(session_id))
         if session and session.status != SessionStatus.COMPLETED.value:
             session.status = SessionStatus.COMPLETED.value
             session.completed_at = datetime.now(timezone.utc)
+            enqueue_task(db, "observer", {"session_id": session_id}, delay_seconds=OBSERVER_GRACE_SECONDS)
             db.commit()
     finally:
         db.close()
@@ -127,17 +136,8 @@ async def _after_transition(session_id: str) -> None:
 
 
 async def _finish_session(session_id: str) -> None:
-    """The group finished: close the session, then analyse everyone's answers once."""
-    from app.agents.observer import run_observer_in_background
-
+    """The group finished: close the session; the worker analyses everyone's answers once."""
     await anyio.to_thread.run_sync(_mark_completed, session_id)
-
-    async def observe_later():
-        await asyncio.sleep(OBSERVER_GRACE_SECONDS)
-        await anyio.to_thread.run_sync(run_observer_in_background, uuid.UUID(session_id))
-    task = asyncio.create_task(observe_later())
-    _background_tasks.add(task)
-    task.add_done_callback(_background_tasks.discard)
 
 
 async def _update(session_id: str, mutate):
@@ -180,26 +180,29 @@ async def _run_session(websocket: WebSocket, workshop_id: str, session_id: str, 
     except WebSocketDisconnect:
         pass
     finally:
-        ws_manager.disconnect(websocket, session_id)
+        # Shielded: the socket task may be cancelled once the client is gone, but presence
+        # and the persisted state must still be updated.
+        with anyio.CancelScope(shield=True):
+            ws_manager.disconnect(websocket, session_id)
 
-        vote_result = {}
+            vote_result = {}
 
-        def leave(state):
-            # Only "left" once the user's last tab closes
-            count = state["online"].get(user_id, 0) - 1
-            if count > 0:
-                state["online"][user_id] = count
+            def leave(state):
+                # Only "left" once the user's last tab closes
+                count = state["online"].get(user_id, 0) - 1
+                if count > 0:
+                    state["online"][user_id] = count
+                else:
+                    state["online"].pop(user_id, None)
+                # Someone leaving mid-vote may complete it
+                if state["stage"] == "voting":
+                    vote_result["result"] = gs.resolve_votes(state)
+            state = await _update(session_id, leave)
+            await _after_vote(session_id, vote_result.get("result"))
+            if state["completed"] and not state["online"]:
+                await group_state_store.delete(session_id)  # finished and empty: free the memory
             else:
-                state["online"].pop(user_id, None)
-            # Someone leaving mid-vote may complete it
-            if state["stage"] == "voting":
-                vote_result["result"] = gs.resolve_votes(state)
-        state = await _update(session_id, leave)
-        await _after_vote(session_id, vote_result.get("result"))
-        if state["completed"] and not state["online"]:
-            await group_state_store.delete(session_id)  # finished and empty: free the memory
-        else:
-            await _broadcast_state(session_id, state)
+                await _broadcast_state(session_id, state)
 
 
 async def _after_vote(session_id: str, result: str | None) -> None:
@@ -280,8 +283,59 @@ async def _handle_action(session_id: str, user_id: str, access: dict, data: dict
         await _after_vote(session_id, result or None)
         await _broadcast_state(session_id, await group_state_store.get(session_id))
 
+    elif action == "request_facilitator":
+        locale = data.get("locale") if data.get("locale") in LOCALES else "en"
+        await _request_facilitator(session_id, locale)
+
     elif action == "report_progress":
         await ws_manager.broadcast(session_id, {**data, "sender_id": user_id})
+
+
+# ─── Facilitator: one message per group and phase (per language) ─────────────
+
+async def _request_facilitator(session_id: str, locale: str) -> None:
+    """
+    Members ask for the facilitator message when a phase starts (and after a reconnect).
+    The message is generated once for the group, stored in the session state, and broadcast
+    to every member. Concurrent requests are deduplicated; later ones get the stored message.
+    """
+    state = await group_state_store.get(session_id)
+    phase = state["current_phase"]
+    key = f"{phase}:{locale}"
+    cached = state["facilitator"].get(key)
+    if cached is not None:
+        await _broadcast_facilitator(session_id, phase, locale, cached)
+        return
+
+    flight = f"{session_id}:{key}"
+    if flight in _facilitator_inflight:
+        return
+    _facilitator_inflight.add(flight)  # set before any await: no second call can slip in
+    task = asyncio.create_task(_generate_facilitator(session_id, phase, locale, flight))
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+
+
+async def _generate_facilitator(session_id: str, phase: str, locale: str, flight: str) -> None:
+    from app.agents.nodes import generate_facilitator_message
+
+    try:
+        try:
+            message = await generate_facilitator_message(phase, locale)
+        except Exception as e:  # noqa: BLE001 — clients show their own fallback text
+            logger.error(f"Group facilitator failed for session {session_id}, phase {phase}: {e}")
+            await _broadcast_facilitator(session_id, phase, locale, None)
+            return
+        await _update(session_id, lambda s: s["facilitator"].__setitem__(f"{phase}:{locale}", message))
+        await _broadcast_facilitator(session_id, phase, locale, message)
+    finally:
+        _facilitator_inflight.discard(flight)
+
+
+async def _broadcast_facilitator(session_id: str, phase: str, locale: str, message: str | None) -> None:
+    await ws_manager.broadcast(
+        session_id, {"action": "facilitator", "phase": phase, "locale": locale, "message": message},
+    )
 
 
 # ─── Legacy relay (clients without session_id) ────────────────────────────────
