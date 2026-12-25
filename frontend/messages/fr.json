@@ -114,6 +114,7 @@
     "error_invalid": "Email ou mot de passe incorrect.",
     "error_exists": "Un compte avec cet email existe déjà.",
     "error_generic": "Une erreur s'est produite. Veuillez réessayer.",
+    "error_too_many": "Trop de tentatives. Patientez quelques minutes avant de réessayer.",
     "fos": {
       "teachers": "Enseignants",
       "students": "Étudiants",
@@ -261,6 +262,7 @@
   },
   "group": {
     "waiting": "En attente des participants...",
+    "reconnecting": "Reconnexion…",
     "participants": "{count} en ligne",
     "chat_placeholder": "Saisissez votre message...",
     "send": "Envoyer",

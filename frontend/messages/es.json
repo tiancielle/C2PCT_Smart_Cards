@@ -106,6 +106,7 @@
     "error_invalid": "Correo o contraseña incorrectos.",
     "error_exists": "Ya existe una cuenta con este correo.",
     "error_generic": "Algo salió mal. Inténtalo de nuevo.",
+    "error_too_many": "Demasiados intentos. Espera unos minutos y vuelve a intentarlo.",
     "fos":{
       "teachers": "Docentes",
       "students": "Estudiantes",
@@ -253,6 +254,7 @@
   },
   "group": {
     "waiting": "Esperando a los participantes...",
+    "reconnecting": "Reconectando…",
     "participants": "{count} en línea",
     "chat_placeholder": "Escribe tu mensaje...",
     "send": "Enviar",

@@ -113,7 +113,8 @@
     },
     "error_invalid": "Invalid email or password.",
     "error_exists": "An account with this email already exists.",
-    "error_generic": "Something went wrong. Please try again."
+    "error_generic": "Something went wrong. Please try again.",
+    "error_too_many": "Too many attempts. Please wait a few minutes and try again."
   },
   "dashboard": {
     "welcome": "Welcome back, {name}",
@@ -253,6 +254,7 @@
   },
   "group": {
     "waiting": "Waiting for participants...",
+    "reconnecting": "Reconnecting…",
     "participants": "{count} online",
     "chat_placeholder": "Type your message...",
     "send": "Send",

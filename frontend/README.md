@@ -36,4 +36,4 @@ npm run lint
 - Never call `fetch` from components for backend calls; add a function to `src/lib/api.ts`.
 - Group-session phase/card/votes come from the server (`state`/`snapshot` WebSocket messages); the client never decides them.
 - This Next.js version differs from older docs. See `AGENTS.md` and `node_modules/next/dist/docs/` before relying on remembered APIs.
-- `src/utils/supabase/*` is unused: the app authenticates against the backend, not Supabase Auth.
+- The app authenticates against the backend (its own JWT); there is no Supabase client.
