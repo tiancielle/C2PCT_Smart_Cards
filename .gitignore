@@ -1,8 +1,16 @@
 # ─── Environment & Secrets ─────────────────────────────────────────────────────
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 *.env
+# Deployment: database dumps, encrypted backups, private keys (deploy/, README_DEPLOIEMENT.md)
+backups/
+*.dump
+*.age
+*-key.txt
+*.pem
+id_ed25519*
+c2pct_deploy*
 
 
 # ─── Python ────────────────────────────────────────────────────────────────────
@@ -52,3 +60,6 @@ Guidelines.md
 prompts_library.md
 systemdocs.md
 Architecture.md
+
+# ─── Uploaded files (AUDIO_STORAGE_DIR default) ────────────────────────────────
+backend/data/
