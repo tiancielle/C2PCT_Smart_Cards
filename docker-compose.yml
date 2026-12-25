@@ -1,103 +1,96 @@
+# C2PCT, local stack: docker compose up --build
+#   frontend  http://localhost:${FRONTEND_PORT:-3000}
+#   backend   http://localhost:${BACKEND_PORT:-8000}  (/docs, /health)
+#   db        localhost:${DB_PORT:-5433}  (for psql / DBeaver)
+# Optional local LLM: docker compose --profile ollama up --build, with LLM_PROVIDER=ollama
+# Variables come from ./.env (copy .env.example). Production: docker-compose.prod.yml.
+
+x-backend-env: &backend-env
+  APP_ENV: ${APP_ENV:-development}
+  SECRET_KEY: ${SECRET_KEY:-}
+  DATABASE_URL: postgresql://${POSTGRES_USER:-c2pct_user}:${POSTGRES_PASSWORD:-c2pct_password}@db:5432/${POSTGRES_DB:-c2pct_db}
+  # The browser calls the backend from another port, so CORS must allow the frontend origin
+  ALLOWED_ORIGINS_STR: http://localhost:${FRONTEND_PORT:-3000}
+  LLM_PROVIDER: ${LLM_PROVIDER:-}
+  LLM_MODEL: ${LLM_MODEL:-}
+  MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+  OLLAMA_BASE_URL: http://ollama:11434
+  AUDIO_STORAGE_DIR: /data/audio
+  AUDIO_MAX_BYTES: ${AUDIO_MAX_BYTES:-10485760}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-}
 
 services:
-  # ─── PostgreSQL Database ────────────────────────────────────────────────────
   db:
     image: postgres:16-alpine
-    container_name: c2pct_db
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-c2pct_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-c2pct_password}
       POSTGRES_DB: ${POSTGRES_DB:-c2pct_db}
     ports:
-      - "5433:5432"  # Host 5433 → container 5432 (avoids clash with local Postgres)
+      - "${DB_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-c2pct_user} -d ${POSTGRES_DB:-c2pct_db}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment: *backend-env
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - audio_data:/data/audio
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 30s
 
-  # ─── Redis (Session State & Future LangGraph Checkpointing) ─────────────────
-  redis:
-    image: redis:7-alpine
-    container_name: c2pct_redis
+  worker:
+    build: ./backend
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    environment: *backend-env
+    depends_on:
+      # The backend runs the migrations at startup; wait until it is up
+      backend:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Baked in at build time: the browser calls the backend on its own port
+        NEXT_PUBLIC_API_URL: http://localhost:${BACKEND_PORT:-8000}
     restart: unless-stopped
     ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      - "${FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      - backend
 
-  # ─── Ollama (Local LLM) ─────────────────────────────────────────────────────
   ollama:
     image: ollama/ollama:latest
-    container_name: c2pct_ollama
+    profiles: ["ollama"]
     restart: unless-stopped
     ports:
       - "11434:11434"
     volumes:
       - ollama_data:/root/.ollama
 
-  # ─── FastAPI Backend ────────────────────────────────────────────────────────
-  backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: c2pct_backend
-    restart: unless-stopped
-    env_file:
-      - ./backend/.env
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-c2pct_user}:${POSTGRES_PASSWORD:-c2pct_password}@db:5432/${POSTGRES_DB:-c2pct_db}
-      REDIS_URL: redis://redis:6379/0
-      ALLOWED_ORIGINS_STR: "http://localhost:3000"
-      # ── LLM provider: staging → Groq (free, fast) ──────────────────────────
-      APP_ENV: "staging"
-      GROQ_API_KEY: "${GROQ_API_KEY}"
-      GROQ_MODEL: "${GROQ_MODEL:-openai/gpt-oss-120b}"
-      # Ollama is still available in-stack as a fallback if GROQ_API_KEY is missing
-      OLLAMA_BASE_URL: "http://ollama:11434"
-    command: >
-      bash -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
-    ports:
-      - "8000:8000"
-    volumes:
-      - ./backend:/app
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      ollama:
-        condition: service_started
-
-  # ─── Next.js Frontend ───────────────────────────────────────────────────────
-  frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    container_name: c2pct_frontend
-    restart: unless-stopped
-    env_file:
-      - ./frontend/.env
-    environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000
-    ports:
-      - "3000:3000"
-    depends_on:
-      - backend
-
-# ─── Named Volumes ─────────────────────────────────────────────────────────────
 volumes:
   postgres_data:
-    driver: local
-  redis_data:
-    driver: local
+  audio_data:
   ollama_data:
-    driver: local

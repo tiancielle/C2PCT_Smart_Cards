@@ -1,0 +1,47 @@
+# C2PCT reverse proxy (docker-compose.prod.yml). One domain for everything:
+# the browser calls the API with relative URLs, so no CORS is needed.
+#   /api/*  (REST and the group WebSocket /api/ws/workshops/{id})
+#   /auth/* /health      → backend:8000
+#   everything else      → frontend:3000
+# DOMAIN and ACME_EMAIL come from the environment (.env).
+#
+# Cloudflare (proxied DNS record, SSL/TLS mode "Full (strict)"): every request
+# arrives from a Cloudflare IP. Those ranges are trusted below, so {client_ip} is
+# the visitor IP from CF-Connecting-IP (Cloudflare sets it; a visitor cannot).
+# A request that bypasses Cloudflare is not trusted: {client_ip} is its own IP.
+# Ranges: https://www.cloudflare.com/ips/ (check them now and then; they rarely change).
+{
+	email {$ACME_EMAIL}
+	servers {
+		trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+		client_ip_headers CF-Connecting-IP
+	}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), geolocation=(), microphone=(self)"
+		# Next.js needs inline scripts/styles; fonts are self-hosted (frontend/public/fonts)
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' wss://{$DOMAIN}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		-Server
+	}
+
+	@backend path /api/* /auth/* /health
+	handle @backend {
+		reverse_proxy backend:8000 {
+			# Exactly one address, the real visitor: the backend limits /auth attempts per IP
+			# (uvicorn reads X-Forwarded-For). Anything the client sent is replaced.
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+}

@@ -1,0 +1,108 @@
+# C2PCT, production stack (European server, behind Cloudflare).
+#   docker compose -f docker-compose.prod.yml pull
+#   docker compose -f docker-compose.prod.yml up -d
+# Images are built and pushed to ghcr.io by .github/workflows/deploy.yml and tagged
+# by commit SHA (TAG). On the server, deploy/deploy.sh runs these two commands for
+# you, with a backup, a health check and an automatic rollback.
+# Variables come from ./.env next to this file (see .env.example). The database
+# has no published port: only the other containers can reach it.
+
+name: c2pct
+
+x-backend-env: &backend-env
+  APP_ENV: production
+  SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
+  DATABASE_URL: postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/${POSTGRES_DB:?}
+  # Same origin behind Caddy: no cross-origin calls to allow
+  ALLOWED_ORIGINS_STR: ""
+  LLM_PROVIDER: ${LLM_PROVIDER:-mistral}
+  LLM_MODEL: ${LLM_MODEL:-}
+  MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+  AUDIO_STORAGE_DIR: /data/audio
+  AUDIO_MAX_BYTES: ${AUDIO_MAX_BYTES:-10485760}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-}
+  # Attempt limits on /auth (defaults: backend/app/core/config.py)
+  AUTH_RATE_WINDOW_SECONDS: ${AUTH_RATE_WINDOW_SECONDS:-900}
+  AUTH_LOGIN_MAX_FAILURES_PER_EMAIL: ${AUTH_LOGIN_MAX_FAILURES_PER_EMAIL:-5}
+  AUTH_LOGIN_MAX_FAILURES_PER_IP: ${AUTH_LOGIN_MAX_FAILURES_PER_IP:-50}
+  AUTH_REGISTER_MAX_PER_IP: ${AUTH_REGISTER_MAX_PER_IP:-50}
+  AUTH_REGISTER_WINDOW_SECONDS: ${AUTH_REGISTER_WINDOW_SECONDS:-3600}
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN is required}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL is required}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+      - backend
+
+  frontend:
+    image: ${IMAGE_REGISTRY:-ghcr.io}/${GHCR_ORG:?GHCR_ORG is required}/c2pct-frontend:${TAG:?TAG is required}
+    restart: unless-stopped
+    mem_limit: 512m
+    depends_on:
+      - backend
+
+  backend:
+    image: ${IMAGE_REGISTRY:-ghcr.io}/${GHCR_ORG:?}/c2pct-backend:${TAG:?}
+    restart: unless-stopped
+    mem_limit: 1g
+    environment: *backend-env
+    volumes:
+      - audio_data:/data/audio
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  worker:
+    image: ${IMAGE_REGISTRY:-ghcr.io}/${GHCR_ORG:?}/c2pct-backend:${TAG:?}
+    restart: unless-stopped
+    mem_limit: 512m
+    command: ["python", "-m", "app.worker"]
+    environment: *backend-env
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:
+  audio_data:
+  caddy_data:
+  caddy_config:
