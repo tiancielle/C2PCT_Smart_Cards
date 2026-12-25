@@ -123,15 +123,3 @@ def run_observer(session_id: uuid.UUID, db: DbSession) -> None:
     except Exception as e:
         db.rollback()
         logger.error(f"Observer DB commit failed: {e}")
-
-
-def run_observer_in_background(session_id: uuid.UUID) -> None:
-    """BackgroundTasks entry point: the request's DB session is closed by the time this runs."""
-    from app.db.database import get_session_local
-    db = get_session_local()()
-    try:
-        run_observer(session_id, db)
-    except Exception as e:
-        logger.error(f"Observer failed for session {session_id}: {e}")
-    finally:
-        db.close()

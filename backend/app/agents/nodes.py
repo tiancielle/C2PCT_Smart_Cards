@@ -95,7 +95,7 @@ async def generate_group_summary(history: list[dict], locale: str = "en") -> str
 
     llm = get_llm()
     if llm is None:
-        logger.warning("generate_group_summary: LLM is None (check APP_ENV and API keys). Returning static fallback.")
+        logger.warning("generate_group_summary: LLM is None (check LLM_PROVIDER and API keys). Returning static fallback.")
         return "AI summary is unavailable right now. The group's answers are saved in the session data."
 
     transcript = "\n\n".join(
@@ -119,7 +119,7 @@ async def generate_facilitator_message(current_phase: str, locale: str = "en") -
     llm = get_llm()
     if llm is None:
         logger.warning(
-            "generate_facilitator_message: LLM is None (check APP_ENV and API keys). "
+            "generate_facilitator_message: LLM is None (check LLM_PROVIDER and API keys). "
             "Returning static fallback."
         )
         return _fallback(locale, "facilitator", phase=PHASE_LABELS_EN.get(current_phase, current_phase))
@@ -190,7 +190,7 @@ async def start_agent_conversation(
     llm = get_llm()
     if llm is None:
         logger.warning(
-            f"start_agent_conversation: LLM is None (APP_ENV={_get_app_env()}, "
+            f"start_agent_conversation: LLM is None (LLM_PROVIDER={_get_provider()!r}, "
             "check API keys). Returning static fallback."
         )
         fallback = _fallback(context.get("locale"), agent_type, strategy=context.get("strategy_name", ""))
@@ -263,7 +263,7 @@ async def continue_agent_conversation(
     llm = get_llm()
     if llm is None:
         logger.warning(
-            f"continue_agent_conversation: LLM is None (APP_ENV={_get_app_env()}, "
+            f"continue_agent_conversation: LLM is None (LLM_PROVIDER={_get_provider()!r}, "
             "check API keys). Returning static fallback."
         )
         fallback = _fallback(conv.context.get("locale"), "continue")
@@ -303,10 +303,10 @@ def conclude_agent_conversation(db: DBSession, conversation_id: uuid.UUID) -> No
 
 # ─── Private helpers ──────────────────────────────────────────────────────────
 
-def _get_app_env() -> str:
-    """Return the current APP_ENV for logging (avoids circular imports)."""
+def _get_provider() -> str:
+    """Return the configured LLM_PROVIDER for logging (avoids circular imports)."""
     try:
         from app.core.config import settings
-        return settings.APP_ENV
+        return settings.LLM_PROVIDER
     except Exception:
         return "unknown"
