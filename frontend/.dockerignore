@@ -1,0 +1,12 @@
+# Keep the build context small and secret-free (the Dockerfile does `COPY . .`)
+node_modules
+.next
+out
+build
+.env
+.env.*
+!.env.example
+npm-debug.log*
+Dockerfile
+.dockerignore
+.git
