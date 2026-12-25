@@ -3,7 +3,7 @@
  * Lives in lib/api.ts alongside existing card/session functions.
  */
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
+import { API_URL } from '@/lib/config'
 
 export interface TokenResponse {
   access_token: string
@@ -47,6 +47,7 @@ export async function authRegister(payload: RegisterPayload): Promise<TokenRespo
     body: JSON.stringify(payload),
   })
   if (res.status === 409) throw new Error('email_exists')
+  if (res.status === 429) throw new Error('too_many_attempts')
   if (!res.ok) throw new Error('register_failed')
   return res.json() as Promise<TokenResponse>
 }
@@ -58,6 +59,7 @@ export async function authLogin(payload: LoginPayload): Promise<TokenResponse> {
     body: JSON.stringify(payload),
   })
   if (res.status === 401) throw new Error('invalid_credentials')
+  if (res.status === 429) throw new Error('too_many_attempts')
   if (!res.ok) throw new Error('login_failed')
   return res.json() as Promise<TokenResponse>
 }

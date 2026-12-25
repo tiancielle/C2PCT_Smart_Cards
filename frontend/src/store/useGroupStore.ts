@@ -1,6 +1,8 @@
 'use client'
 
 import { create } from 'zustand'
+import { wsBaseUrl } from '@/lib/config'
+import { ReconnectingSocket, TypingBatcher, type ConnectionStatus, type SocketLike } from '@/lib/groupSocket'
 
 export interface ChatMessage {
   id: string
@@ -11,40 +13,44 @@ export interface ChatMessage {
 
 interface GroupState {
   // Connection
-  socket: WebSocket | null
-  isConnected: boolean
+  socket: ReconnectingSocket | null
+  isConnected: boolean                 // true once the server snapshot arrived
+  connectionStatus: ConnectionStatus   // 'reconnecting' → show the "reconnecting…" banner
   groupId: string | null
   clientId: string | null
-  
+
   // State
   participants: string[]
   participantsSubmitted: string[]
   chatMessages: ChatMessage[]
   sharedAnswer: string
-  
+
   // Voting & Justification State
   groupPhaseState: 'answering' | 'justifying' | 'voting'
   groupJustificationText: string
   groupVotes: Record<string, 'accept' | 'reject'>
-  
-  // Participant progress (New)
-  participantsProgress: Record<string, number> // Map of clientId to currentCardIndex or similar
-  
+
+  // Facilitator messages, "<phase>:<locale>" → text (null = generation failed)
+  facilitatorMessages: Record<string, string | null>
+
+  // Participant progress
+  participantsProgress: Record<string, number>
+
   // Actions
   connect: (workshopId: string, sessionId: string, token: string) => void
   disconnect: () => void
   sendMessage: (action: string, payload?: Record<string, unknown>) => void
-  
+
   // Handlers for incoming messages
   _handleMessage: (msg: { action: string; [key: string]: unknown }) => void
-  
+
   // Updaters (for local UI binding)
   setSharedAnswer: (answer: string) => void
   setGroupPhaseState: (state: 'answering' | 'justifying' | 'voting') => void
   setGroupJustificationText: (text: string) => void
   setGroupVotes: (votes: Record<string, 'accept' | 'reject'>) => void
   setParticipantProgress: (clientId: string, progress: number) => void
-  
+
   // Handler for progress updates
   reportProgress: (clientId: string, progress: number) => void
 }
@@ -61,14 +67,33 @@ export interface ServerState {
   votes: Record<string, 'accept' | 'reject'>
   online: string[]
   completed: boolean
+  facilitator?: Record<string, string>
+}
+
+// Keystrokes (shared answer, justification) are batched: the latest text goes out
+// about every 300 ms. If the connection is down, it is kept and sent after the reconnect.
+const typing = new TypingBatcher((action, payload) => {
+  const socket = useGroupStore.getState().socket
+  return socket ? socket.send(JSON.stringify({ action, ...payload })) : false
+})
+
+let removeOnlineListener: (() => void) | null = null
+
+function clientIdFromToken(token: string): string {
+  try {
+    return JSON.parse(atob(token.split('.')[1])).sub
+  } catch {
+    return 'unknown'
+  }
 }
 
 export const useGroupStore = create<GroupState>((set, get) => ({
   socket: null,
   isConnected: false,
+  connectionStatus: 'idle',
   groupId: null,
   clientId: null,
-  
+
   participants: [],
   participantsSubmitted: [],
   chatMessages: [],
@@ -76,94 +101,81 @@ export const useGroupStore = create<GroupState>((set, get) => ({
   groupPhaseState: 'answering',
   groupJustificationText: '',
   groupVotes: {},
+  facilitatorMessages: {},
   participantsProgress: {},
-  
+
   connect: (workshopId: string, sessionId: string, token: string) => {
-    // Prevent multiple connections
-    if (get().socket) {
-      get().socket?.close()
-    }
+    get().socket?.stop()
+    removeOnlineListener?.()
 
-    // Derive WebSocket base URL:
-    // 1. Use NEXT_PUBLIC_WS_URL if explicitly set (recommended for production)
-    // 2. Derive from NEXT_PUBLIC_API_URL by swapping http→ws (convenient for staging)
-    // 3. Fall back to ws://localhost:8000 for local dev
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? ''
-    const wsBase =
-      process.env.NEXT_PUBLIC_WS_URL ||
-      (apiUrl ? apiUrl.replace(/^https?/, (p) => (p === 'https' ? 'wss' : 'ws')) : 'ws://localhost:8000')
+    const socket = new ReconnectingSocket({
+      // NEXT_PUBLIC_WS_URL, else derived from the API URL, else same host (production behind Caddy)
+      url: `${wsBaseUrl()}/api/ws/workshops/${workshopId}?session_id=${sessionId}`,
+      // The browser WebSocket has the members SocketLike uses (its handlers take DOM event types)
+      createSocket: (url) => new WebSocket(url) as unknown as SocketLike,
+      // The token goes in the first message, not the URL (URLs end up in server logs)
+      onOpen: (ws) => ws.send(JSON.stringify({ action: 'auth', token })),
+      onMessage: (data) => {
+        try {
+          get()._handleMessage(JSON.parse(data))
+        } catch (err) {
+          console.error('Failed to parse WS message', err)
+        }
+      },
+      onStatus: (status) => {
+        if (get().socket !== socket) return // replaced by a newer connect()
+        set({ connectionStatus: status, isConnected: status === 'connected' })
+      },
+    })
+    set({ socket, groupId: workshopId, clientId: clientIdFromToken(token) })
 
-    // The token goes in the first message, not the URL (URLs end up in server logs)
-    const ws = new WebSocket(`${wsBase}/api/ws/workshops/${workshopId}?session_id=${sessionId}`)
-    
-    ws.onopen = () => {
-      ws.send(JSON.stringify({ action: 'auth', token }))
-      // Decode JWT to get clientId for UI matching
-      let clientId = 'unknown'
-      try {
-        const payload = JSON.parse(atob(token.split('.')[1]))
-        clientId = payload.sub
-      } catch {
-        // ignore
-      }
-      
-      set({ socket: ws, isConnected: true, groupId: workshopId, clientId })
-    }
-    
-    ws.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data)
-        get()._handleMessage(data)
-      } catch (err) {
-        console.error("Failed to parse WS message", err)
-      }
-    }
-    
-    ws.onclose = () => {
-      set({ socket: null, isConnected: false })
-    }
+    // Back online after a network loss: reconnect now instead of waiting for the backoff
+    const onOnline = () => socket.retryNow()
+    window.addEventListener('online', onOnline)
+    removeOnlineListener = () => window.removeEventListener('online', onOnline)
+
+    socket.start()
   },
-  
+
   disconnect: () => {
-    const { socket } = get()
-    if (socket) {
-      socket.close()
-    }
-    set({ 
-      socket: null, 
-      isConnected: false, 
-      groupId: null, 
-      participants: [], 
+    typing.flush() // last keystrokes before leaving
+    typing.clear()
+    get().socket?.stop()
+    removeOnlineListener?.()
+    removeOnlineListener = null
+    set({
+      socket: null,
+      isConnected: false,
+      connectionStatus: 'idle',
+      groupId: null,
+      participants: [],
       participantsSubmitted: [],
-      chatMessages: [], 
+      chatMessages: [],
       sharedAnswer: '',
       groupPhaseState: 'answering',
       groupJustificationText: '',
-      groupVotes: {}
+      groupVotes: {},
+      facilitatorMessages: {},
     })
   },
-  
+
   sendMessage: (action: string, payload: Record<string, unknown> = {}) => {
-    const { socket, isConnected } = get()
-    if (socket && isConnected) {
-      socket.send(JSON.stringify({ action, ...payload }))
-    }
+    typing.flush() // pending text first, so e.g. the justification arrives before start_voting
+    get().socket?.send(JSON.stringify({ action, ...payload }))
   },
-  
+
   setSharedAnswer: (answer: string) => {
     set({ sharedAnswer: answer })
-    // Broadcast the change (debounced slightly to avoid spam, or just sent raw)
-    // To keep it simple, we send the raw keystrokes over WS.
-    get().sendMessage('update_answer', { answer })
+    typing.queue('update_answer', { answer })
   },
 
   setGroupPhaseState: (state) => set({ groupPhaseState: state }),
-  
+
   setGroupJustificationText: (text) => {
     set({ groupJustificationText: text })
-    get().sendMessage('update_justification', { text })
+    typing.queue('update_justification', { text })
   },
-  
+
   setGroupVotes: (votes) => set({ groupVotes: votes }),
   setParticipantProgress: (clientId, progress) => {
     set(state => ({
@@ -173,15 +185,15 @@ export const useGroupStore = create<GroupState>((set, get) => ({
   reportProgress: (clientId, progress) => {
     get().sendMessage('report_progress', { clientId, progress })
   },
-  
+
   _handleMessage: (msg: { action: string; sender_id?: string; answer?: string; text?: string; [key: string]: unknown }) => {
     const { chatMessages, clientId } = get()
-    
+
     // Don't process our own broadcasted answer updates to prevent cursor jumping
     if (msg.action === 'update_answer' && msg.sender_id === clientId) {
       return
     }
-    
+
     // Don't process our own justification updates
     if (msg.action === 'update_justification' && msg.sender_id === clientId) {
       return
@@ -189,25 +201,29 @@ export const useGroupStore = create<GroupState>((set, get) => ({
 
     // The server owns the session state; 'state' is broadcast after every structural change
     const applyState = (state: ServerState) => {
-      set({
+      set(s => ({
         participants: state.online,
         participantsSubmitted: state.submitted,
         groupPhaseState: state.stage,
         groupVotes: state.votes,
-      })
+        facilitatorMessages: { ...s.facilitatorMessages, ...(state.facilitator ?? {}) },
+      }))
       window.dispatchEvent(new CustomEvent('group_state', { detail: state }))
     }
 
     switch (msg.action) {
       case 'snapshot': {
-        // On (re)join: full state plus chat history, so late joiners catch up
+        // On join and after every reconnect: full state plus chat history. Text typed while
+        // the connection was down wins over the server's copy and is sent right after.
         const state = msg.state as ServerState
-        set({
+        set(s => ({
           chatMessages: (msg.chat as ChatMessage[]) ?? [],
-          sharedAnswer: state.shared_answer,
-          groupJustificationText: state.justification,
-        })
+          sharedAnswer: typing.has('update_answer') ? s.sharedAnswer : state.shared_answer,
+          groupJustificationText: typing.has('update_justification') ? s.groupJustificationText : state.justification,
+        }))
         applyState(state)
+        get().socket?.markReady()
+        typing.flush()
         break
       }
 
@@ -252,6 +268,16 @@ export const useGroupStore = create<GroupState>((set, get) => ({
 
       case 'reject_justification':
         window.dispatchEvent(new CustomEvent('group_vote_rejected'))
+        break
+
+      case 'facilitator':
+        // One message per group and phase, generated once on the server and broadcast to all
+        set(s => ({
+          facilitatorMessages: {
+            ...s.facilitatorMessages,
+            [`${msg.phase as string}:${msg.locale as string}`]: (msg.message as string | null) ?? null,
+          },
+        }))
         break
     }
   }

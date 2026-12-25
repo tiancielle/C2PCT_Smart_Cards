@@ -8,11 +8,13 @@ import type {
   CardInteraction,
   SessionCreateResponse,
   CompleteSessionResponse,
+  PendingInvitation,
+  Workshop,
 } from '@/types'
 
 import { useAuthStore } from '@/store/useAuthStore'
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
+import { API_URL } from '@/lib/config'
 
 /** UI language (the [locale] layout sets <html lang>), so the AI answers in it. */
 function uiLocale(): string {
@@ -196,7 +198,13 @@ export const fetchStudentHistory = (studentId: string) => getJSON<StudentHistory
 export const fetchSessionLibrary = () => getJSON<LibrarySession[]>('/api/teacher/sessions')
 export const fetchSessionDetail = (sessionId: string) => getJSON<SessionDetail>(`/api/teacher/sessions/${sessionId}`)
 
-export async function uploadAudio(sessionId: string, file: File): Promise<unknown> {
+export interface AudioUploadResult {
+  recording_id: string
+  status: string
+  filename: string
+}
+
+export async function uploadAudio(sessionId: string, file: File): Promise<AudioUploadResult> {
   const formData = new FormData()
   formData.append('file', file)
   
@@ -277,7 +285,7 @@ export async function fetchCards(discipline?: string): Promise<CardsGroupedByPha
 
 // ─── Workshops ────────────────────────────────────────────────────────────────
 
-export async function fetchWorkshops(token: string) {
+export async function fetchWorkshops(token: string): Promise<Workshop[]> {
   const res = await fetch(`${API_URL}/api/workshops`, {
     headers: { Authorization: `Bearer ${token}` }
   })
@@ -320,7 +328,7 @@ export async function inviteToWorkshop(token: string, workshopId: string, email:
   return res.json()
 }
 
-export async function fetchPendingInvitations(token: string) {
+export async function fetchPendingInvitations(token: string): Promise<PendingInvitation[]> {
   const res = await fetch(`${API_URL}/api/workshops/invitations/pending`, {
     headers: { Authorization: `Bearer ${token}` }
   })
